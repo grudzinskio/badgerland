@@ -1,0 +1,10 @@
+# Personal, machine-local AI agent config (never commit)
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Secrets and credentials
+.env
+.env.*
+.aws/
+*.pem
+*.key
