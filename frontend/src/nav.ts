@@ -1,5 +1,6 @@
-// Navigation helpers: place/coordinate search, jump-to-county, cursor coordinates.
+// Navigation helpers: owner/place/coordinate search, jump-to-county, cursor coordinates.
 import type { LngLatBoundsLike, Map } from 'maplibre-gl';
+import { isParcelQuery, searchParcels, type ParcelResult } from './parcel-api';
 
 type Bbox = [number, number, number, number];
 
@@ -54,15 +55,41 @@ export function setupSearch(
   input: HTMLInputElement,
   results: HTMLUListElement,
   onCoordinates: (lngLat: [number, number]) => void,
+  onParcel: (parcel: ParcelResult) => void,
 ): void {
   let controller: AbortController | null = null;
 
-  const showMessage = (msg: string) => {
-    results.replaceChildren();
+  const message = (msg: string): HTMLLIElement => {
     const li = document.createElement('li');
     li.className = 'muted';
     li.textContent = msg;
-    results.appendChild(li);
+    return li;
+  };
+  const heading = (title: string): HTMLLIElement => {
+    const li = document.createElement('li');
+    li.className = 'group';
+    li.textContent = title;
+    return li;
+  };
+  const choice = (label: string, detail: string, onPick: () => void): HTMLLIElement => {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = label;
+    if (detail) {
+      const small = document.createElement('small');
+      small.textContent = detail;
+      btn.appendChild(small);
+    }
+    btn.addEventListener('click', () => {
+      onPick();
+      results.hidden = true;
+    });
+    li.appendChild(btn);
+    return li;
+  };
+  const show = (items: HTMLLIElement[]) => {
+    results.replaceChildren(...items);
     results.hidden = false;
   };
 
@@ -82,31 +109,40 @@ export function setupSearch(
     // Searching only on submit keeps us well inside that.
     controller?.abort();
     controller = new AbortController();
-    showMessage('Searching…');
-    try {
-      const found = await geocode(query, controller.signal);
-      if (found.length === 0) {
-        showMessage('No places found in Wisconsin.');
-        return;
+    const { signal } = controller;
+    show([message('Searching…')]);
+
+    const [parcels, places] = await Promise.allSettled([
+      isParcelQuery(query) ? searchParcels(query, signal) : Promise.resolve(null),
+      geocode(query, signal),
+    ]);
+    if (signal.aborted) return;
+
+    const items: HTMLLIElement[] = [];
+    if (parcels.status === 'fulfilled' && parcels.value && parcels.value.results.length > 0) {
+      items.push(heading('Parcels'));
+      for (const p of parcels.value.results) {
+        const owner = p.owner_name_1 ?? '(no owner listed)';
+        const detail = [p.site_address, p.county_name && `${p.county_name} Co.`].filter(Boolean).join(' · ');
+        items.push(choice(owner, detail, () => onParcel(p)));
       }
-      results.replaceChildren();
-      for (const r of found) {
-        const li = document.createElement('li');
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = r.display_name.replace(/, United States$/, '');
-        btn.addEventListener('click', () => {
-          const [s, n, w, ea] = r.boundingbox.map(Number);
-          map.fitBounds([[w, s], [ea, n]], { padding: 40, maxZoom: 15 });
-          results.hidden = true;
-        });
-        li.appendChild(btn);
-        results.appendChild(li);
-      }
-      results.hidden = false;
-    } catch (err) {
-      if ((err as Error).name !== 'AbortError') showMessage('Search is unavailable right now.');
+      if (parcels.value.has_more) items.push(message('More parcels match; add words to narrow it down.'));
     }
+    if (places.status === 'fulfilled' && places.value.length > 0) {
+      items.push(heading('Places'));
+      for (const r of places.value) {
+        items.push(
+          choice(r.display_name.replace(/, United States$/, ''), '', () => {
+            const [s, n, w, ea] = r.boundingbox.map(Number);
+            map.fitBounds([[w, s], [ea, n]], { padding: 40, maxZoom: 15 });
+          }),
+        );
+      }
+    }
+    if (items.length === 0) items.push(message('No parcels or places found in Wisconsin.'));
+    if (parcels.status === 'rejected') items.push(message('Owner search is unavailable (is the parcel service running?).'));
+    if (places.status === 'rejected') items.push(message('Place search is unavailable right now.'));
+    show(items);
   });
 
   input.addEventListener('input', () => {

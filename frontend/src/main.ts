@@ -10,12 +10,14 @@ import {
   ScaleControl,
   setWorkerUrl,
   type LngLatBoundsLike,
+  type LngLatLike,
   type MapGeoJSONFeature,
   type ExpressionSpecification,
   type StyleSpecification,
 } from 'maplibre-gl';
 import { formatLngLat, setupCountyMenu, setupSearch } from './nav';
 import { ViewControl } from './view-control';
+import type { ParcelResult } from './parcel-api';
 // MapLibre 6 finds its worker relative to its own file, which breaks once Vite
 // pre-bundles it ("Worker failed to load"; vector tiles never draw). Point it at
 // the real worker file explicitly; ?url makes Vite serve it in dev and emit it in builds.
@@ -338,7 +340,7 @@ const updateZoomHint = () => {
 map.on('zoom', updateZoomHint);
 updateZoomHint();
 
-// ---- Parcel popup (reads vector tile properties; no backend API yet) -------
+// ---- Parcel popup (reads vector tile properties) ---------------------------
 
 function text(value: unknown): string {
   if (value === null || value === undefined || value === '') return '—';
@@ -444,9 +446,11 @@ function selectParcel(id: unknown): void {
   map.setFilter('parcels-selected', ['==', ['get', 'id'], typeof id === 'number' ? id : -1]);
 }
 
-map.on('click', (e) => {
-  const features = map.queryRenderedFeatures(e.point, { layers: CLICKABLE_LAYERS });
-  const parcel = features.find((f) => f.layer.id === 'parcels-hit');
+/** Popup for whatever is drawn at lngLat. preferParcelId picks that parcel if several overlap. */
+function showPopupAt(lngLat: LngLatLike, preferParcelId?: number): void {
+  const features = map.queryRenderedFeatures(map.project(lngLat), { layers: CLICKABLE_LAYERS });
+  const parcels = features.filter((f) => f.layer.id === 'parcels-hit');
+  const parcel = parcels.find((f) => f.properties.id === preferParcelId) ?? parcels[0];
   const dnr = features.find((f) => f.layer.id === 'dnr-fill' || f.layer.id === 'dnr-overview-fill');
   if (!parcel && !dnr) {
     popup.remove();
@@ -457,8 +461,23 @@ map.on('click', (e) => {
   if (parcel) root.appendChild(parcelSection(parcel));
   if (dnr) root.appendChild(dnrSection(dnr));
   selectParcel(parcel?.properties.id);
-  popup.setLngLat(e.lngLat).setDOMContent(root).addTo(map);
-});
+  popup.setLngLat(lngLat).setDOMContent(root).addTo(map);
+}
+
+map.on('click', (e) => showPopupAt(e.lngLat));
+
+/** Zoom to a parcel from owner search, highlight it and open its popup. */
+function goToParcel(p: ParcelResult): void {
+  popup.remove();
+  const [w, s, e, n] = p.bbox;
+  const camera = map.cameraForBounds([[w, s], [e, n]], { padding: 60, maxZoom: 17 });
+  // Parcels are only drawn from zoom 13, so very large parcels still zoom in that far.
+  const zoom = Math.max(camera?.zoom ?? 15, PARCEL_MIN_ZOOM);
+  map.once('moveend', () => {
+    map.once('idle', () => showPopupAt(p.center, p.id));
+  });
+  map.flyTo({ center: camera?.center ?? p.center, zoom, bearing: 0, pitch: 0 });
+}
 
 popup.on('close', () => selectParcel(null));
 
@@ -484,6 +503,7 @@ setupSearch(
     searchMarker.setLngLat(lngLat).addTo(map);
     map.flyTo({ center: lngLat, zoom: Math.max(map.getZoom(), 15) });
   },
+  goToParcel,
 );
 
 void setupCountyMenu(map, document.getElementById('county-select') as HTMLSelectElement);

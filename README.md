@@ -7,16 +7,17 @@ JWT-protected microservices, and Kubernetes deployment.
 
 **Current state (foundation):** a local PostGIS database holding the statewide parcel data and
 DNR managed lands, [Martin](https://maplibre.org/martin/) serving them as vector tiles, and a
-MapLibre web map. There are no custom backend services yet; see [services/README.md](services/README.md).
+MapLibre web map, plus the first backend service: a [parcel service](services/parcel/README.md)
+(FastAPI) for owner/address search. Other services are planned; see [services/README.md](services/README.md).
 
 ```text
-docker-compose.yml   postgis + martin (+ gdal tools for loading)
+docker-compose.yml   postgis + martin + parcel service (+ gdal tools for loading)
 db/init/             SQL run on the first start of an empty database
 scripts/             data inspection and loading (bash; use Git Bash on Windows)
 data/raw/            downloaded datasets (gitignored)
 frontend/            Vite + TypeScript + MapLibre GL JS web map
 martin/              Martin tile server config
-services/            backend services (planned)
+services/            backend services (parcel built; others planned)
 infra/k8s/           Kubernetes manifests (later)
 ```
 
@@ -30,7 +31,7 @@ Everything runs locally. Nothing here uses cloud services.
 
 ## From a fresh clone to a working map
 
-### 1. Configure and start the database and tile server
+### 1. Configure and start the database, tile server and parcel service
 
 ```bash
 cp .env.example .env        # then change POSTGRES_PASSWORD
@@ -40,8 +41,9 @@ docker compose up -d
 Check:
 
 ```bash
-docker compose ps                      # postgis "healthy", martin "Up"
+docker compose ps                      # postgis "healthy", martin "Up", parcel "healthy"
 curl http://localhost:3000/catalog     # Martin's list of tile sources
+curl http://localhost:8001/health      # parcel service; API docs at http://localhost:8001/docs
 ```
 
 On the first start, `db/init/*.sql` enables PostGIS and creates the tables. Martin publishes every
@@ -127,9 +129,12 @@ and above. Click a parcel for owner, acreage, parcel ID, county and the public/p
 
 Getting around:
 
-- **Search**: a town, lake or road (Wisconsin only, via OpenStreetMap's free Nominatim geocoder;
-  it searches on Enter, never per keystroke), or paste coordinates such as `45.95, -89.52`,
-  `45.95N 89.52W` or `-89.52 45.95` to drop a pin.
+- **Search** (on Enter, never per keystroke) finds two kinds of results side by side:
+  - **Parcels** by owner name, site address or parcel ID, in any word order (`smith john`,
+    `123 main st`), from the parcel service. Picking one zooms to it, outlines it and opens its popup.
+  - **Places**: towns, lakes and roads in Wisconsin, via OpenStreetMap's free Nominatim geocoder.
+
+  Or paste coordinates such as `45.95, -89.52`, `45.95N 89.52W` or `-89.52 45.95` to drop a pin.
 - **Jump to county** menu.
 - **View buttons** (top right, under zoom): **reset** (house icon; back to all of Wisconsin, flat and
   north-up, and clears the popup and search pin), **rotate** left/right 15°, **3D/2D** tilt toggle, and a
@@ -140,7 +145,9 @@ Getting around:
 - Bottom right shows the cursor's lat/lon. Click it to copy the last clicked point.
 - At low zoom, click the "Parcels show at zoom 13+" hint to zoom in.
 
-If Martin isn't on `localhost:3000`, copy `frontend/.env.example` to `frontend/.env.local` and set `VITE_MARTIN_URL`.
+If Martin isn't on `localhost:3000` or the parcel service isn't on `localhost:8001`, copy
+`frontend/.env.example` to `frontend/.env.local` and set `VITE_MARTIN_URL` / `VITE_PARCEL_API_URL`.
+Without the parcel service the map still works; search just shows places only.
 
 ## Data model
 
@@ -240,7 +247,9 @@ the parcel and DNR layers, so the few shoreline parcels that extend a few metres
 ## Useful commands
 
 ```bash
-docker compose up -d                 # start postgis + martin
+docker compose up -d                 # start postgis + martin + parcel service
+docker compose up -d --build parcel  # rebuild the parcel service after code changes
+docker compose run --rm parcel pytest   # parcel service tests (throwaway parcel_test database)
 docker compose down                  # stop (data is kept in the pgdata volume)
 docker compose down -v               # stop AND delete the database volume
 docker compose logs -f martin

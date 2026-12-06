@@ -43,6 +43,22 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # Parcel search/lookup API (services/parcel). Docs at http://localhost:8001/docs.
+  parcel:
+    build: ./services/parcel
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/${POSTGRES_DB}
+      CORS_ORIGINS: ${PARCEL_CORS_ORIGINS:-http://localhost:5173}
+    ports:
+      - "127.0.0.1:${PARCEL_PORT:-8001}:8000"
+    volumes:
+      # Schema SQL, used by the tests to build a throwaway parcel_test database.
+      - ./db/init:/app/db-init:ro
+    depends_on:
+      postgis:
+        condition: service_healthy
+    restart: unless-stopped
+
   # GDAL tools for the data-loading scripts. Not started by `docker compose up`;
   # the scripts call it with `docker compose run --rm gdal ...`.
   gdal:

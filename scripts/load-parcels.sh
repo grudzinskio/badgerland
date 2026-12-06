@@ -21,6 +21,7 @@ where=()
 fields="STATEID,PARCELID,OWNERNME1,OWNERNME2,SITEADRESS,PLACENAME,PROPCLASS,AUXCLASS,GISACRES,CONAME,TAXROLLYEAR"
 
 require_db
+psql_db -q -f /dev/stdin < db/init/01_extensions.sql
 psql_db -q -f /dev/stdin < db/init/02_parcels.sql
 
 start=$SECONDS

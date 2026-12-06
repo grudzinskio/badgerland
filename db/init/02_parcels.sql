@@ -32,8 +32,23 @@ CREATE TABLE IF NOT EXISTS public.parcels (
   geom           geometry(MultiPolygon, 4326) NOT NULL
 );
 
+-- Text the parcel service searches: owners, address and parcel ID, upper-cased.
+-- A function (rather than a stored column) keeps it out of the vector tiles,
+-- since Martin publishes every column. IMMUTABLE so it can be indexed; queries
+-- must call it with the same arguments to use parcels_search_trgm.
+CREATE OR REPLACE FUNCTION public.parcel_search_text(
+  owner_name_1 text, owner_name_2 text, site_address text, parcel_id text
+) RETURNS text
+LANGUAGE sql IMMUTABLE PARALLEL SAFE
+RETURN upper(
+  coalesce(owner_name_1, '') || ' ' || coalesce(owner_name_2, '') || ' ' ||
+  coalesce(site_address, '') || ' ' || coalesce(parcel_id, '')
+);
+
 -- Keep these in sync with scripts/sql/parcels_from_staging.sql, which drops and
 -- rebuilds them around the bulk insert.
 CREATE INDEX IF NOT EXISTS parcels_geom_gist  ON public.parcels USING gist (geom);
 CREATE INDEX IF NOT EXISTS parcels_owner_idx  ON public.parcels (owner_name_1);
 CREATE INDEX IF NOT EXISTS parcels_county_idx ON public.parcels (county_name);
+CREATE INDEX IF NOT EXISTS parcels_search_trgm ON public.parcels
+  USING gin (public.parcel_search_text(owner_name_1, owner_name_2, site_address, parcel_id) gin_trgm_ops);
