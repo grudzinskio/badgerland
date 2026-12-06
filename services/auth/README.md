@@ -7,6 +7,7 @@ The web app reaches it through the [gateway](../gateway/README.md) at `/auth/*`.
 docker compose up -d auth                    # from the repo root; debug port http://localhost:8003
 docker compose run --rm auth pytest          # tests
 docker compose exec auth python -m app.manage promote you@example.com   # make an admin
+docker compose exec -it auth python -m app.manage create-admin admin    # admin with a username; asks for a password
 docker compose exec auth python -m app.manage list                      # list accounts
 ```
 
@@ -14,8 +15,8 @@ docker compose exec auth python -m app.manage list                      # list a
 
 | Method and path | Access | What it does |
 |-----------------|--------|--------------|
-| `POST /auth/register` | public | `{"email", "password"}` (8–128 characters). 201 with the user, 409 if the email is taken (case-insensitive). |
-| `POST /auth/login` | public | `{"email", "password"}` → `{"access_token", "token_type": "bearer", "expires_in", "user"}`. 401 "Invalid email or password" for either a wrong password or an unknown email. |
+| `POST /auth/register` | public | `{"email", "password"}` (8–128 characters). 201 with the user, 409 if the email is taken (case-insensitive), 403 if sign-ups are closed (`ALLOW_REGISTRATION=false`). |
+| `POST /auth/login` | public | `{"email", "password"}` → `{"access_token", "token_type": "bearer", "expires_in", "user"}`. `email` may also be a username made with `create-admin`. 401 "Invalid email or password" for either a wrong password or an unknown email. |
 | `GET /auth/me` | token | The signed-in user. |
 | `GET /auth/jwks.json` | public | Public keys for verifying tokens (JSON Web Key Set). |
 | `GET /auth/users` | admin | All accounts. |
@@ -41,17 +42,28 @@ docker compose exec auth python -m app.manage list                      # list a
 
 argon2id with the library's recommended parameters, rehashed on login if the parameters change.
 Unknown emails are checked against a dummy hash so a failed login takes the same time either way.
-There is no login rate limiting or email verification yet.
+The [gateway](../gateway/README.md#rate-limits) rate-limits logins per IP and per account
+(5 a minute), which stops password guessing. There is no email verification.
 
 ## Making the first admin
 
-Register in the web app (or with `POST /auth/register`), then:
+Either register in the web app (or with `POST /auth/register`) and promote the account:
 
 ```bash
 docker compose exec auth python -m app.manage promote you@example.com
 ```
 
-Sign out and back in; the panel then shows **Usage stats**.
+or create an admin with a plain username, which needs no sign-up (and works with
+`ALLOW_REGISTRATION=false`). Running it again resets the password:
+
+```bash
+docker compose exec -it auth python -m app.manage create-admin admin          # asks for the password
+echo 'the-password' | docker compose exec -T auth python -m app.manage create-admin admin --password-stdin
+```
+
+Sign in with `admin` as the username; the panel then shows **Usage stats**. A short password
+like `admin123` is fine on your own machine, but **use a long random one on a public server**:
+it's the first thing anyone would try.
 
 ## Configuration (environment)
 
@@ -59,10 +71,12 @@ Sign out and back in; the panel then shows **Usage stats**.
 |----------|---------|
 | `DATABASE_URL` | required (set by compose from `.env`) |
 | `TOKEN_TTL_MINUTES` | `720` |
+| `ALLOW_REGISTRATION` | `true` (`false` closes sign-ups; existing accounts still sign in) |
 | `DB_POOL_MAX` | `10` |
 
 ## Tests
 
 `tests/conftest.py` creates a throwaway `auth_test` database from `db/init/*.sql` and drops it
 afterwards. The tests cover registration, validation, hashing, login, token verification against
-the JWKS, tampered and expired tokens, key reuse across restarts, and the admin endpoints.
+the JWKS, tampered and expired tokens, key reuse across restarts, the admin endpoints,
+`create-admin` with a username, and closed sign-ups.

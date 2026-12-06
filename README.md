@@ -111,6 +111,17 @@ Load parcels. Statewide (3.57 million parcels) took about 9 minutes on a 14-core
 scripts/load-parcels.sh data/raw/V12.0.0_Wisconsin_Parcels_2026_10.3_Uncompressed/V12.0.0_Wisconsin_Parcels_2026_10.3_Uncompressed.gdb
 ```
 
+The loader also builds `public.parcel_labels`, one point per parcel with the owner's name, which the
+map uses for owner labels (about 2 minutes statewide). Each name goes at the point farthest from the
+parcel's edges, so odd-shaped parcels get it in their roomiest part. For a database loaded before that existed, build
+it without reloading:
+
+```bash
+docker compose exec -T postgis sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < db/init/08_parcel_labels.sql
+docker compose exec postgis sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT api.refresh_parcel_labels()"'
+docker compose restart martin
+```
+
 To load one county from the statewide file (about 3 minutes, handy for testing):
 
 ```bash
@@ -161,8 +172,15 @@ need a signed-in user). To make yourself an admin, which adds a **Usage stats** 
 docker compose exec auth python -m app.manage promote you@example.com   # then sign out and back in
 ```
 
+Or create an admin that signs in with a username instead of an email (local use; pick a strong
+password on a public server):
+
+```bash
+echo 'admin123' | docker compose exec -T auth python -m app.manage create-admin admin --password-stdin
+```
+
 The map fits to the loaded parcels and is locked to Wisconsin: you can't pan or zoom out past the state. Parcel outlines appear at zoom 13
-and above. Click a parcel for owner, acreage, parcel ID, county and the public/private flag.
+and above, and owner names are written on the parcels from zoom 14 (turn them off under **Basemap**). Click a parcel for owner, acreage, parcel ID, county and the public/private flag.
 
 Getting around:
 
@@ -212,6 +230,10 @@ interactive docs at `/docs` on its debug port.
 | `GET /tiles/{source}/{z}/{x}/{y}` | signed in | Vector tiles (`parcels`, `dnr_public_land`, `counties`, …) |
 | `GET /admin/stats`, `DELETE /admin/stats` | admin | Usage statistics per endpoint; reset them |
 | `GET /auth/users`, `PATCH /auth/users/{id}` | admin | List accounts; change a role |
+
+The gateway rate-limits every caller (per user for the APIs and tiles, per IP and per account for
+sign-in) and answers **429** with `Retry-After` when a limit is hit; see
+[gateway rate limits](services/gateway/README.md#rate-limits).
 
 ### Use case: "Who owns this land, and where can I hunt nearby?"
 

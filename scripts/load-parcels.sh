@@ -23,6 +23,7 @@ fields="STATEID,PARCELID,OWNERNME1,OWNERNME2,SITEADRESS,PLACENAME,PROPCLASS,AUXC
 require_db
 psql_db -q -f /dev/stdin < db/init/01_extensions.sql
 psql_db -q -f /dev/stdin < db/init/02_parcels.sql
+psql_db -q -f /dev/stdin < db/init/08_parcel_labels.sql
 
 start=$SECONDS
 echo "== Importing $src into staging.parcels_raw (statewide data takes a while)"
@@ -30,6 +31,9 @@ import_to_staging "$src" parcels_raw "$fields" "${layer[@]}" "${where[@]}"
 
 echo "== Mapping staging.parcels_raw -> public.parcels"
 psql_db -f /dev/stdin < scripts/sql/parcels_from_staging.sql
+
+echo "== Building owner-name label points"
+psql_db -Atc "SELECT api.refresh_parcel_labels() || ' labels'"
 
 echo "== Dropping staging table to free disk space"
 psql_db -q -c "DROP TABLE IF EXISTS staging.parcels_raw"

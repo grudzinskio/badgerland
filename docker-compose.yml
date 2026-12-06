@@ -70,6 +70,9 @@ services:
       PARCEL_URL: http://parcel:8000
       PUBLIC_LAND_URL: http://public-land:8000
       TILES_URL: http://martin:3000
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_SCALE: ${RATE_LIMIT_SCALE:-1}
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8080}:8000"
     volumes:
@@ -87,6 +90,7 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/${POSTGRES_DB}
       TOKEN_TTL_MINUTES: ${TOKEN_TTL_MINUTES:-720}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
     ports:
       - "127.0.0.1:${AUTH_PORT:-8003}:8000"
     volumes:

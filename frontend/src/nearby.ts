@@ -25,6 +25,33 @@ export function setupNearby(
     return li;
   };
 
+  const close = () => {
+    controller?.abort();
+    results.hidden = true;
+  };
+
+  // Header row with a close button, on top of every state of the list.
+  const show = (title: string, ...items: HTMLLIElement[]) => {
+    const head = document.createElement('li');
+    head.className = 'results-head';
+    const label = document.createElement('span');
+    label.textContent = title;
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'results-close';
+    x.textContent = '×';
+    x.title = 'Close';
+    x.setAttribute('aria-label', 'Close nearby results');
+    x.addEventListener('click', close);
+    head.append(label, x);
+    results.replaceChildren(head, ...items);
+    results.hidden = false;
+  };
+
+  results.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') close();
+  });
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     controller?.abort();
@@ -34,13 +61,12 @@ export function setupNearby(
     const activity = (activitySelect.value || null) as Activity | null;
     const radiusMiles = Number(radiusSelect.value);
     const center = map.getCenter();
-    results.replaceChildren(message('Searching…'));
-    results.hidden = false;
+    show('Public land nearby', message('Searching…'));
 
     try {
       const found = await nearbyProperties([center.lng, center.lat], radiusMiles * KM_PER_MILE, activity, signal);
       if (found.results.length === 0) {
-        results.replaceChildren(message(`No DNR land within ${radiusMiles} miles of the map center.`));
+        show('Public land nearby', message(`No DNR land within ${radiusMiles} miles of the map center.`));
         return;
       }
       const what = activity === 'passive_use' ? 'open to the public' : activity ? `open to ${activity}` : 'total';
@@ -59,10 +85,11 @@ export function setupNearby(
         return li;
       });
       if (found.has_more) items.push(message('Showing the nearest 15.'));
-      results.replaceChildren(...items);
+      const n = found.results.length;
+      show(`${n} ${n === 1 ? 'place' : 'places'} within ${radiusMiles} mi`, ...items);
     } catch (err) {
       if ((err as Error).name === 'AbortError') return;
-      results.replaceChildren(message('Public-land search is unavailable right now.'));
+      show('Public land nearby', message('Public-land search is unavailable right now.'));
     }
   });
 }

@@ -41,6 +41,14 @@ const TILES_URL = `${API_URL}/tiles`;
 // Parcels are only drawn from this zoom up, so the map stays fast.
 const PARCEL_MIN_ZOOM = 13;
 
+// Owner names are written on parcels from this zoom up (further out, they'd be unreadable).
+const OWNER_LABEL_MIN_ZOOM = 14;
+const OWNER_LABELS_KEY = 'badgerland.ownerLabels';
+
+// Fonts for map text (glyphs), from MapLibre's free demo server. Like the basemaps, no API key.
+const GLYPHS_URL = 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf';
+const LABEL_FONT = ['Noto Sans Bold'];
+
 // DNR land switches from the merged overview to individual parcels here.
 const DNR_DETAIL_MIN_ZOOM = 10;
 
@@ -109,10 +117,15 @@ const DNR_FILL_COLOR: ExpressionSpecification = [
   COLORS.dnr,
 ];
 
+// Owner-name text: dark on the street and topo maps, white on satellite imagery.
+const LABEL_PAINT_LIGHT = { 'text-color': '#1f1f1f', 'text-halo-color': 'rgba(255,255,255,0.9)', 'text-halo-width': 1.5 };
+const LABEL_PAINT_DARK = { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.8)', 'text-halo-width': 1.5 };
+
 // ---- Style -----------------------------------------------------------------
 
 const style: StyleSpecification = {
   version: 8,
+  glyphs: GLYPHS_URL,
   sources: {
     // Outline of the DNR property picked in search or "Public land nearby".
     'property-highlight': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
@@ -147,6 +160,13 @@ const style: StyleSpecification = {
       type: 'vector',
       tiles: [`${TILES_URL}/parcels/{z}/{x}/{y}`],
       minzoom: PARCEL_MIN_ZOOM,
+      maxzoom: 16,
+    },
+    // One point per parcel with the owner's name (db/init/08_parcel_labels.sql).
+    parcel_labels: {
+      type: 'vector',
+      tiles: [`${TILES_URL}/parcel_labels/{z}/{x}/{y}`],
+      minzoom: OWNER_LABEL_MIN_ZOOM,
       maxzoom: 16,
     },
   },
@@ -258,6 +278,25 @@ const style: StyleSpecification = {
       source: 'property-highlight',
       paint: { 'line-color': COLORS.highlight, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.5, 14, 3] },
     },
+    {
+      // Owner names, on top of everything. Where names would overlap, the bigger parcel's wins.
+      id: 'owner-labels',
+      type: 'symbol',
+      source: 'parcel_labels',
+      'source-layer': 'parcel_labels',
+      minzoom: OWNER_LABEL_MIN_ZOOM,
+      layout: {
+        visibility: localStorage.getItem(OWNER_LABELS_KEY) === 'off' ? 'none' : 'visible',
+        'text-field': ['get', 'owner'],
+        'text-font': LABEL_FONT,
+        'text-size': ['interpolate', ['linear'], ['zoom'], 14, 9.5, 18, 13],
+        'text-max-width': 8,
+        'text-padding': 6,
+        'text-letter-spacing': 0.03,
+        'symbol-sort-key': ['-', 0, ['coalesce', ['get', 'gis_acres'], 0]],
+      },
+      paint: { ...LABEL_PAINT_LIGHT },
+    },
   ],
 };
 
@@ -362,7 +401,20 @@ function setBasemap(id: string): void {
   // Dark outlines vanish on imagery, so switch to a bright color there.
   const dark = BASEMAPS.find((b) => b.id === id)?.dark ?? false;
   map.setPaintProperty('parcels-outline', 'line-color', dark ? COLORS.parcelOnDark : COLORS.parcelOnLight);
+  const label = dark ? LABEL_PAINT_DARK : LABEL_PAINT_LIGHT;
+  map.setPaintProperty('owner-labels', 'text-color', label['text-color']);
+  map.setPaintProperty('owner-labels', 'text-halo-color', label['text-halo-color']);
 }
+
+// ---- Owner names toggle ----------------------------------------------------
+
+const ownerLabelsToggle = document.getElementById('owner-labels') as HTMLInputElement;
+ownerLabelsToggle.checked = localStorage.getItem(OWNER_LABELS_KEY) !== 'off';
+ownerLabelsToggle.addEventListener('change', () => {
+  const on = ownerLabelsToggle.checked;
+  map.setLayoutProperty('owner-labels', 'visibility', on ? 'visible' : 'none');
+  localStorage.setItem(OWNER_LABELS_KEY, on ? 'on' : 'off');
+});
 
 // ---- Zoom hint -------------------------------------------------------------
 
