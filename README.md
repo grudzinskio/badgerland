@@ -1,10 +1,7 @@
 # BadgerLand Map
 
 A Wisconsin land-ownership map for hunters: every parcel and owner in the state on one map, with
-DNR, county forest and federal public land highlighted. Later phases add trail-camera photo
-upload with ML species tagging (MegaDetector + SpeciesNet over Kafka), an owner-name classifier,
-and Kubernetes deployment in the cloud. The course requirements and where each one stands are in
-[docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
+DNR, county forest and federal public land highlighted. 
 
 **Current state:** everything runs locally in Docker. A PostGIS database holds the statewide parcel
 data (3.57M parcels), DNR managed lands and county boundaries. [Martin](https://maplibre.org/martin/)
