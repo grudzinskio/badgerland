@@ -314,9 +314,9 @@ const map = new Map({
   dragRotate: false,
   pitchWithRotate: false,
   touchPitch: false,
-  // Send the session's token with tile requests to the gateway (not with basemap requests).
+  // Send the session's token with tile requests to the gateway (not with basemap or font requests).
   transformRequest: (url) =>
-    url.startsWith(API_URL)
+    url.startsWith(`${TILES_URL}/`)
       ? { url, headers: { Authorization: `Bearer ${getSession()?.token ?? session.token}` } }
       : undefined,
 });

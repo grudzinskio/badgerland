@@ -1,0 +1,28 @@
+# SITE_ADDRESS is the server's host name, e.g. 3-90-12-34.sslip.io, for which Caddy
+# gets a free Let's Encrypt certificate automatically. ":80" serves plain HTTP
+# (for trying the production setup locally).
+{$SITE_ADDRESS}
+
+encode zstd gzip
+
+header {
+	Strict-Transport-Security "max-age=31536000"
+	X-Content-Type-Options "nosniff"
+	Referrer-Policy "strict-origin-when-cross-origin"
+	-Server
+}
+
+# The API and tiles go to the gateway, which does access control and rate limits.
+@api path /auth/* /api/* /tiles/* /admin/* /health
+handle @api {
+	reverse_proxy gateway:8000
+}
+
+# Everything else is the map app. Hashed build files never change, so they can be cached for good.
+handle {
+	root * /srv
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+	try_files {path} /index.html
+	file_server
+}

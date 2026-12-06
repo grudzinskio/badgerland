@@ -15,6 +15,7 @@ AGENTS.md
 # Data (downloaded datasets are too large for git)
 data/raw/*
 !data/raw/.gitkeep
+data/dump/
 
 # Build / dependency output
 node_modules/

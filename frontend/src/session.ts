@@ -4,7 +4,10 @@
 // any script on the page, which is acceptable for this app (no third-party scripts);
 // an httpOnly cookie would be the stricter choice.
 
-export const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:8080').replace(/\/$/, '');
+// The gateway. In development it's on its own port; in production (VITE_API_URL empty)
+// the web server proxies it on the site's own address, so this is the page's origin.
+const configuredApi = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
+export const API_URL = new URL(configuredApi || '/', location.origin).href.replace(/\/$/, '');
 
 const STORAGE_KEY = 'badgerland.session';
 

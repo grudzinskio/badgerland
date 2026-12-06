@@ -1,0 +1,76 @@
+# Production overlay for one small server (e.g. AWS t3.small, 2 GB RAM):
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Adds the web server (Caddy: the map app + HTTPS, proxying the API to the gateway),
+# closes every other port, and sizes PostGIS for 2 GB of RAM. See docs/DEPLOY.md.
+
+services:
+  web:
+    build: ./frontend
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"     # HTTP/3
+    volumes:
+      - caddy_data:/data  # certificates; kept so restarts don't request new ones
+      - caddy_config:/config
+    depends_on:
+      gateway:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgis:
+    command:
+      - postgres
+      - -c
+      - shared_buffers=384MB
+      - -c
+      - effective_cache_size=1GB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - max_wal_size=2GB
+      - -c
+      - random_page_cost=1.1   # SSD (gp3)
+    shm_size: 256m
+    ports: !reset []
+    restart: unless-stopped
+
+  martin:
+    ports: !reset []
+
+  gateway:
+    environment:
+      CORS_ORIGINS: ""             # same origin as the app; no cross-site callers
+      TRUSTED_PROXY_HOPS: "1"      # behind Caddy: rate-limit by the real client IP
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
+    ports: !reset []
+
+  auth:
+    environment:
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
+      DB_POOL_MAX: "6"
+    ports: !reset []
+
+  parcel:
+    environment:
+      CORS_ORIGINS: ""
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
+      DB_POOL_MAX: "6"
+    ports: !reset []
+
+  public-land:
+    environment:
+      CORS_ORIGINS: ""
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
+      DB_POOL_MAX: "6"
+    ports: !reset []
+
+volumes:
+  caddy_data:
+  caddy_config:
