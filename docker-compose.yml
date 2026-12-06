@@ -32,7 +32,8 @@ services:
     image: ghcr.io/maplibre/martin:1.16.1
     command: ["--config", "/config/config.yaml"]
     environment:
-      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/${POSTGRES_DB}
+      # Any name but DATABASE_URL, which Martin treats as a deprecated special case.
+      MARTIN_PG_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/${POSTGRES_DB}
     ports:
       - "127.0.0.1:${MARTIN_PORT:-3000}:3000"
     volumes:
