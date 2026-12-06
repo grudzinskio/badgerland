@@ -464,16 +464,6 @@ body {
   border-right: 1px solid #e6dfcc;
 }
 
-/* The same contour lines as the page, in map-brown, inside the panel. */
-.login-brand .login-topo {
-  position: absolute;
-  color: rgba(139, 109, 58, 0.16);
-}
-
-.login-brand > :not(.login-topo) {
-  position: relative;
-}
-
 .login-logo {
   display: flex;
   align-items: center;

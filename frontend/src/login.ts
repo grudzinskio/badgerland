@@ -13,7 +13,6 @@ export function ensureSignedIn(): Promise<Session> {
       ${TOPO_SVG}
       <div class="login-shell">
         <section class="login-brand" aria-hidden="true">
-          ${TOPO_SVG}
           <div class="login-logo">${LOGO_SVG}<span>BadgerLand</span></div>
           <h2>Know whose land you're on.</h2>
           <ul class="login-features">
