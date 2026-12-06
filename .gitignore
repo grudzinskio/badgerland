@@ -1,6 +1,8 @@
 # Personal, machine-local AI agent config (never commit)
 .claude/settings.local.json
 CLAUDE.local.md
+CLAUDE.md
+AGENTS.md
 
 # Secrets and credentials
 .env
@@ -8,3 +10,15 @@ CLAUDE.local.md
 .aws/
 *.pem
 *.key
+!.env.example
+
+# Data (downloaded datasets are too large for git)
+data/raw/*
+!data/raw/.gitkeep
+
+# Build / dependency output
+node_modules/
+frontend/dist/
+__pycache__/
+*.pyc
+frontend/public/counties.json

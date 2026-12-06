@@ -1,0 +1,136 @@
+name: badgerland
+
+services:
+  postgis:
+    image: postgis/postgis:17-3.5
+    # Tuned for bulk-loading ~3.6M statewide parcels on a dev machine.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - maintenance_work_mem=1GB
+      - -c
+      - max_wal_size=4GB
+    shm_size: 1g
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  martin:
+    image: ghcr.io/maplibre/martin:1.16.1
+    command: ["--config", "/config/config.yaml"]
+    environment:
+      # Any name but DATABASE_URL, which Martin treats as a deprecated special case.
+      MARTIN_PG_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/${POSTGRES_DB}
+    ports:
+      - "127.0.0.1:${MARTIN_PORT:-3000}:3000"
+    volumes:
+      - ./martin:/config:ro
+    depends_on:
+      postgis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Parcel search/lookup API (services/parcel). Docs at http://localhost:8001/docs.
+  parcel:
+    build: ./services/parcel
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/${POSTGRES_DB}
+      CORS_ORIGINS: ${PARCEL_CORS_ORIGINS:-http://localhost:5173}
+    ports:
+      - "127.0.0.1:${PARCEL_PORT:-8001}:8000"
+    volumes:
+      # Schema SQL, used by the tests to build a throwaway parcel_test database.
+      - ./db/init:/app/db-init:ro
+    depends_on:
+      postgis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # The web app's single entry point (services/gateway): checks JWTs, routes to the
+  # services and tiles, and records per-endpoint usage stats (GET /admin/stats).
+  gateway:
+    build: ./services/gateway
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/${POSTGRES_DB}
+      CORS_ORIGINS: ${GATEWAY_CORS_ORIGINS:-http://localhost:5173}
+      AUTH_URL: http://auth:8000
+      PARCEL_URL: http://parcel:8000
+      PUBLIC_LAND_URL: http://public-land:8000
+      TILES_URL: http://martin:3000
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_SCALE: ${RATE_LIMIT_SCALE:-1}
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-0}
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8000"
+    volumes:
+      - ./db/init:/app/db-init:ro
+    depends_on:
+      postgis:
+        condition: service_healthy
+      auth:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Accounts and JWT access tokens (services/auth). Docs at http://localhost:8003/docs.
+  auth:
+    build: ./services/auth
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/${POSTGRES_DB}
+      TOKEN_TTL_MINUTES: ${TOKEN_TTL_MINUTES:-720}
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-true}
+    ports:
+      - "127.0.0.1:${AUTH_PORT:-8003}:8000"
+    volumes:
+      - ./db/init:/app/db-init:ro
+    depends_on:
+      postgis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Public-land API (services/public-land). Docs at http://localhost:8002/docs.
+  public-land:
+    build: ./services/public-land
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/${POSTGRES_DB}
+      CORS_ORIGINS: ${PUBLIC_LAND_CORS_ORIGINS:-http://localhost:5173}
+    ports:
+      - "127.0.0.1:${PUBLIC_LAND_PORT:-8002}:8000"
+    volumes:
+      - ./db/init:/app/db-init:ro
+    depends_on:
+      postgis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # GDAL tools for the data-loading scripts. Not started by `docker compose up`;
+  # the scripts call it with `docker compose run --rm gdal ...`.
+  gdal:
+    image: ghcr.io/osgeo/gdal:ubuntu-small-3.11.4
+    profiles: ["tools"]
+    environment:
+      PGHOST: postgis
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB}
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./data:/data:ro
+    depends_on:
+      postgis:
+        condition: service_healthy
+
+volumes:
+  pgdata:
