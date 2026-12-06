@@ -1,0 +1,35 @@
+# Using the map
+
+Open the web app (<http://localhost:5173> locally) and sign in. The map and every API need a
+signed-in user.
+
+The map fits to the loaded parcels and is locked to Wisconsin: you can't pan or zoom out past the state. Parcel outlines appear at zoom 13
+and above, and owner names are written on the parcels from zoom 14 (turn them off under **Basemap**). Click a parcel for owner, acreage, parcel ID, county and the public/private flag.
+
+Getting around:
+
+- **Search** (on Enter, never per keystroke) finds three kinds of results side by side:
+  - **Public land**: DNR properties by name (`northern highland`), from the public-land service.
+    Picking one zooms to it and outlines the whole property in orange.
+  - **Parcels** by owner name, site address or parcel ID, in any word order (`smith john`,
+    `123 main st`), from the parcel service. Picking one zooms to it, outlines it and opens its popup.
+  - **Places**: towns, lakes and roads in Wisconsin, via OpenStreetMap's free Nominatim geocoder.
+
+  Or paste coordinates such as `45.95, -89.52`, `45.95N 89.52W` or `-89.52 45.95` to drop a pin.
+- **Public land nearby**: DNR properties around the map center, nearest first, within 5–50 miles,
+  optionally only land open to hunting, fishing or trapping. Each result shows the distance and the
+  acres open to that activity; click one to zoom to and outline it.
+- **Jump to county** menu.
+- **View buttons** (top right, under zoom): **reset** (house icon; back to all of Wisconsin, flat and
+  north-up, and clears the popup and search pin), **rotate** left/right 15°, **3D/2D** tilt toggle, and a
+  **compass** that shows north and straightens the map when clicked. Mouse and touch gestures no longer
+  rotate or tilt the map, so it can't end up at an odd angle by accident.
+- **My location** and **fullscreen** buttons (top right).
+- The URL keeps the current view (`#zoom/lat/lon`), so reloads stay put and links can be shared.
+- Bottom right shows the cursor's lat/lon. Click it to copy the last clicked point.
+- At low zoom, click the "Parcels show at zoom 13+" hint to zoom in.
+- **Account**: shows who's signed in; **Sign out**; for admins, **Usage stats** (requests, errors,
+  denied requests and latency for every endpoint).
+
+If the gateway isn't on `localhost:8080`, copy `frontend/.env.example` to `frontend/.env.local` and set
+`VITE_API_URL`.
