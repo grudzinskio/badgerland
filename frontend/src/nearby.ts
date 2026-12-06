@@ -62,7 +62,7 @@ export function setupNearby(
       results.replaceChildren(...items);
     } catch (err) {
       if ((err as Error).name === 'AbortError') return;
-      results.replaceChildren(message('Public-land search is unavailable (is the public-land service running?).'));
+      results.replaceChildren(message('Public-land search is unavailable right now.'));
     }
   });
 }

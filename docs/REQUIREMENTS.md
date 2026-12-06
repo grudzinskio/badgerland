@@ -1,0 +1,79 @@
+# Final project requirements and status
+
+The course's requirements for the microservices final project, mapped to how BadgerLand Map meets
+them. Update the **Status** column as work lands.
+
+Legend: ✅ done · 🚧 in progress · ⬜ not started
+
+## Minimum requirements (85%)
+
+| # | Requirement | How BadgerLand meets it | Status |
+|---|-------------|-------------------------|--------|
+| M1 | One or more services with multiple endpoints, and an application that consumes them through REST APIs and/or event streaming (Kafka, websockets). | REST services behind a [gateway](../services/gateway/README.md): [auth](../services/auth/README.md) (register, login, me, users), [parcel](../services/parcel/README.md) (search, lookup by point, details), [public-land](../services/public-land/README.md) (property search, nearby, access at a point), Martin vector tiles; camera to come. The [web map](../frontend/) consumes them over REST. Kafka arrives with the camera/ML pipeline. | ✅ REST · ⬜ Kafka |
+| M2 | Deployed in containerized form on a cloud computing platform. | Every component already runs as a container (`docker compose`). Cloud deployment (Kubernetes on AWS) is planned. | 🚧 containers ✅ · cloud ⬜ |
+| M3 | Service APIs have access controls (at least one endpoint). | JWT access control: the auth service issues RS256-signed tokens; the gateway requires a valid token for the APIs and tiles, and the `admin` role for `/admin/*` (auth's user management is admin-only too). The web app has a sign-in screen. | ✅ |
+| M4 | Usage statistics recorded for each endpoint, available via an administrative endpoint. | The gateway records requests, status classes, denied requests and latency per endpoint (shared across replicas in PostGIS) and serves them at `GET /admin/stats` (admin only); admins also see them in the web app. | ✅ |
+
+## Additional requirements (15% + extra credit; one or more)
+
+| # | Requirement | Plan | Status |
+|---|-------------|------|--------|
+| A1 | Container orchestration over multiple containers (Kubernetes). | Manifests in `infra/k8s/`; gateway and services scaled with replicas for the load test. | ⬜ |
+| A2 | Storage system in containerized form or from a cloud provider. | PostGIS in a container now (3.57M parcels, DNR land, counties). Trail-cam photos in object storage (S3) later. | ✅ PostGIS · ⬜ photos |
+| A3 | Event streaming (Kafka). | Photo uploads publish events; the ML worker consumes them. | ⬜ |
+| A4 | Machine learning service. | ML worker: MegaDetector (empty-photo filter) + SpeciesNet (species tags), and a self-trained owner-name classifier (public / private / corporate / tribal) replacing the rule-based `likely_public` flag. | ⬜ |
+| A5 | Agent-based microservices. | Not planned. | — |
+| A6 | Microservices testing and monitoring frameworks. | pytest suites per service (run in their containers against throwaway databases); load testing for the performance report; monitoring TBD. | 🚧 tests ✅ |
+| A7 | Novel design, usefulness, entertainment value. | Free, Wisconsin-focused alternative to paid hunting map apps: every parcel and owner, DNR land with hunting/fishing/trapping access, public land near you, trail-cam photo sorting that works with any camera. | 🚧 |
+
+## Submission requirements
+
+| Item | Where | Status |
+|------|-------|--------|
+| GitHub repository with the code | this repo | ✅ |
+| README: description of the application | [README.md](../README.md) | ✅ |
+| README: installation instructions | [README.md](../README.md), "From a fresh clone to a working map" | ✅ (update as services are added) |
+| README: API documentation with simple use cases | [README.md](../README.md) "API" (endpoint table + curl use cases), service READMEs, each service's `/docs` (OpenAPI) | ✅ |
+| Report: snapshots and short descriptions of the app in use | report | ⬜ |
+| Report: performance report with response latency under load, showing some scalability | load-test program or off-the-shelf tool (e.g. k6 / Locust) against the gateway at increasing request rates and replica counts | ⬜ |
+| Short in-class presentation (demo appreciated) | | ⬜ |
+| Project post mortem | report | ⬜ |
+| Feedback on the assignment | report | ⬜ |
+
+## Assignment text (for reference)
+
+> **Proposal (0%)**: Paragraph describing the application you would like to develop. -10% off of the final grade if
+> not submitted on time. Changes are allowed.
+>
+> **Design and implement a microservices application with the following minimum requirements (85%):**
+> - The application consists of one or more services consisting of multiple endpoints and an application that
+>   consumes these services through REST APIs and/or event streaming (Kafka, websockets).
+> - The application is deployed in containerized form on a cloud computing platform.
+> - Service APIs have access controls. I.e., at least one endpoint has access controls.
+> - The application records usage statistics for each end point, and these statistics are available via an
+>   administrative end point.
+>
+> The minimum requirements are intended to provide you with a high degree of flexibility.
+>
+> **One or more of the following additional requirements (15% + extra credit):**
+> - Container orchestration over multiple containers (Kubernetes).
+> - Use of a storage system in containerized form or from a cloud computing provider.
+> - Event streaming (Kafka).
+> - Machine learning service (this includes use of machine learning services from cloud computing providers).
+> - Agent based microservices. I.e., integrate an agent as part of the service.
+> - Use of microservices testing and monitoring frameworks.
+> - Novel design, usefulness, and entertainment value.
+>
+> Students are rewarded for taking chances.
+>
+> **Submission requirements:**
+> - A github repository with your code and a README file providing a description of your application,
+>   instructions for installation, and documentation of your api with simple use case(s).
+> - A report and short in-class presentation with:
+>   - Snapshots and short descriptions demonstrating the use of your app.
+>   - A performance report with response latency measurements under load to demonstrate some form of
+>     scalability. Note: You can do this by writing a test program that is able to scale up requests and record
+>     response latency. You can also use an off-the-shelf tool.
+>   - Demos are always appreciated.
+>   - Project post mortem.
+>   - Feedback on the assignment.

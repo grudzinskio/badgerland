@@ -1,6 +1,5 @@
-// Client for the parcel service (services/parcel). See its /docs page for the API.
-
-const PARCEL_API_URL = (import.meta.env.VITE_PARCEL_API_URL ?? 'http://localhost:8001').replace(/\/$/, '');
+// Client for the parcel service (services/parcel), reached through the gateway at /api/parcels.
+import { apiJson } from './session';
 
 export type ParcelResult = {
   id: number;
@@ -24,7 +23,5 @@ export function isParcelQuery(query: string): boolean {
 
 export async function searchParcels(query: string, signal: AbortSignal, limit = 8): Promise<ParcelSearch> {
   const params = new URLSearchParams({ q: query.trim(), limit: String(limit) });
-  const res = await fetch(`${PARCEL_API_URL}/parcels/search?${params}`, { signal });
-  if (!res.ok) throw new Error(`parcel search failed (${res.status})`);
-  return (await res.json()) as ParcelSearch;
+  return apiJson<ParcelSearch>(`/api/parcels/search?${params}`, { signal });
 }

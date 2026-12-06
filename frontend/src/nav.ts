@@ -154,8 +154,8 @@ export function setupSearch(
       }
     }
     if (items.length === 0) items.push(message('No public land, parcels or places found in Wisconsin.'));
-    if (properties.status === 'rejected') items.push(message('Public-land search is unavailable (is the public-land service running?).'));
-    if (parcels.status === 'rejected') items.push(message('Owner search is unavailable (is the parcel service running?).'));
+    if (properties.status === 'rejected') items.push(message('Public-land search is unavailable right now.'));
+    if (parcels.status === 'rejected') items.push(message('Owner search is unavailable right now.'));
     if (places.status === 'rejected') items.push(message('Place search is unavailable right now.'));
     show(items);
   });

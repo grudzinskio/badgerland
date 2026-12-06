@@ -21,6 +21,9 @@ import { ViewControl } from './view-control';
 import type { ParcelResult } from './parcel-api';
 import { propertyOutline, type MultiPolygon, type PropertySummary } from './public-land-api';
 import { setupNearby } from './nearby';
+import { ensureSignedIn } from './login';
+import { API_URL, apiFetch, getSession, signOut } from './session';
+import { setupAdminStats } from './admin-stats';
 // MapLibre 6 finds its worker relative to its own file, which breaks once Vite
 // pre-bundles it ("Worker failed to load"; vector tiles never draw). Point it at
 // the real worker file explicitly; ?url makes Vite serve it in dev and emit it in builds.
@@ -28,7 +31,12 @@ import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 
 setWorkerUrl(maplibreWorkerUrl);
 
-const MARTIN_URL = (import.meta.env.VITE_MARTIN_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+// Everything goes through the gateway, which requires a signed-in user.
+// Nothing below runs until there is a session.
+const session = await ensureSignedIn();
+
+// Vector tiles from Martin, via the gateway.
+const TILES_URL = `${API_URL}/tiles`;
 
 // Parcels are only drawn from this zoom up, so the map stays fast.
 const PARCEL_MIN_ZOOM = 13;
@@ -116,28 +124,28 @@ const style: StyleSpecification = {
     ),
     dnr_public_land: {
       type: 'vector',
-      tiles: [`${MARTIN_URL}/dnr_public_land/{z}/{x}/{y}`],
+      tiles: [`${TILES_URL}/dnr_public_land/{z}/{x}/{y}`],
       minzoom: DNR_DETAIL_MIN_ZOOM,
       maxzoom: 16,
     },
     wisconsin_mask: {
       type: 'vector',
-      tiles: [`${MARTIN_URL}/wisconsin_mask/{z}/{x}/{y}`],
+      tiles: [`${TILES_URL}/wisconsin_mask/{z}/{x}/{y}`],
       maxzoom: 14,
     },
     counties: {
       type: 'vector',
-      tiles: [`${MARTIN_URL}/counties/{z}/{x}/{y}`],
+      tiles: [`${TILES_URL}/counties/{z}/{x}/{y}`],
       maxzoom: 14,
     },
     dnr_public_land_overview: {
       type: 'vector',
-      tiles: [`${MARTIN_URL}/dnr_public_land_overview/{z}/{x}/{y}`],
+      tiles: [`${TILES_URL}/dnr_public_land_overview/{z}/{x}/{y}`],
       maxzoom: DNR_DETAIL_MIN_ZOOM,
     },
     parcels: {
       type: 'vector',
-      tiles: [`${MARTIN_URL}/parcels/{z}/{x}/{y}`],
+      tiles: [`${TILES_URL}/parcels/{z}/{x}/{y}`],
       minzoom: PARCEL_MIN_ZOOM,
       maxzoom: 16,
     },
@@ -267,6 +275,11 @@ const map = new Map({
   dragRotate: false,
   pitchWithRotate: false,
   touchPitch: false,
+  // Send the session's token with tile requests to the gateway (not with basemap requests).
+  transformRequest: (url) =>
+    url.startsWith(API_URL)
+      ? { url, headers: { Authorization: `Bearer ${getSession()?.token ?? session.token}` } }
+      : undefined,
 });
 map.touchZoomRotate.disableRotation();
 map.keyboard.disableRotation();
@@ -277,6 +290,8 @@ if (import.meta.env.DEV) (window as unknown as { map: Map }).map = map;
 // Tile, source and style failures only surface through this event; log them so
 // a broken layer shows up in the browser console instead of silently not drawing.
 map.on('error', (e) => {
+  // A 401 on a tile means the session expired: back to the login screen.
+  if ((e.error as { status?: number } | undefined)?.status === 401) signOut();
   console.error('[map]', e.error?.message ?? e.error ?? e);
 });
 
@@ -307,8 +322,7 @@ map.addControl(new ScaleControl({ unit: 'imperial' }), 'bottom-left');
 
 async function fitToLoadedParcels(): Promise<void> {
   try {
-    const res = await fetch(`${MARTIN_URL}/parcels`);
-    if (!res.ok) return;
+    const res = await apiFetch('/tiles/parcels');
     const tilejson = (await res.json()) as { bounds?: [number, number, number, number] };
     const b = tilejson.bounds;
     // Martin reports the whole world when it can't compute bounds (empty table).
@@ -570,6 +584,13 @@ setupNearby(
 );
 
 void setupCountyMenu(map, document.getElementById('county-select') as HTMLSelectElement);
+
+// ---- Account -------------------------------------------------------------------
+
+document.getElementById('account-email')!.textContent =
+  session.user.role === 'admin' ? `${session.user.email} (admin)` : session.user.email;
+document.getElementById('sign-out')!.addEventListener('click', signOut);
+if (session.user.role === 'admin') setupAdminStats(document.getElementById('admin-stats') as HTMLButtonElement);
 
 const coords = document.getElementById('coords')!;
 map.on('mousemove', (e) => {

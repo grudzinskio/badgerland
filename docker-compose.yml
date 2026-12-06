@@ -59,6 +59,43 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # The web app's single entry point (services/gateway): checks JWTs, routes to the
+  # services and tiles, and records per-endpoint usage stats (GET /admin/stats).
+  gateway:
+    build: ./services/gateway
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/${POSTGRES_DB}
+      CORS_ORIGINS: ${GATEWAY_CORS_ORIGINS:-http://localhost:5173}
+      AUTH_URL: http://auth:8000
+      PARCEL_URL: http://parcel:8000
+      PUBLIC_LAND_URL: http://public-land:8000
+      TILES_URL: http://martin:3000
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8000"
+    volumes:
+      - ./db/init:/app/db-init:ro
+    depends_on:
+      postgis:
+        condition: service_healthy
+      auth:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Accounts and JWT access tokens (services/auth). Docs at http://localhost:8003/docs.
+  auth:
+    build: ./services/auth
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/${POSTGRES_DB}
+      TOKEN_TTL_MINUTES: ${TOKEN_TTL_MINUTES:-720}
+    ports:
+      - "127.0.0.1:${AUTH_PORT:-8003}:8000"
+    volumes:
+      - ./db/init:/app/db-init:ro
+    depends_on:
+      postgis:
+        condition: service_healthy
+    restart: unless-stopped
+
   # Public-land API (services/public-land). Docs at http://localhost:8002/docs.
   public-land:
     build: ./services/public-land

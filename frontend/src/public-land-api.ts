@@ -1,6 +1,5 @@
-// Client for the public-land service (services/public-land). See its /docs page for the API.
-
-const PUBLIC_LAND_API_URL = (import.meta.env.VITE_PUBLIC_LAND_API_URL ?? 'http://localhost:8002').replace(/\/$/, '');
+// Client for the public-land service (services/public-land), reached through the gateway at /api/public-land.
+import { apiJson } from './session';
 
 export type MultiPolygon = { type: 'MultiPolygon'; coordinates: number[][][][] };
 
@@ -23,9 +22,7 @@ export type PropertySummary = {
 export type NearbyProperty = PropertySummary & { distance_km: number };
 
 async function get<T>(path: string, params: Record<string, string>, signal: AbortSignal): Promise<T> {
-  const res = await fetch(`${PUBLIC_LAND_API_URL}${path}?${new URLSearchParams(params)}`, { signal });
-  if (!res.ok) throw new Error(`public-land ${path} failed (${res.status})`);
-  return (await res.json()) as T;
+  return apiJson<T>(`/api/public-land${path}?${new URLSearchParams(params)}`, { signal });
 }
 
 export async function searchProperties(query: string, signal: AbortSignal, limit = 5) {

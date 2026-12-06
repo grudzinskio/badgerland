@@ -3,22 +3,43 @@
 A Wisconsin land-ownership map for hunters: every parcel and owner in the state on one map, with
 DNR, county forest and federal public land highlighted. Later phases add trail-camera photo
 upload with ML species tagging (MegaDetector + SpeciesNet over Kafka), an owner-name classifier,
-JWT-protected microservices, and Kubernetes deployment.
+and Kubernetes deployment in the cloud. The course requirements and where each one stands are in
+[docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
-**Current state (foundation):** a local PostGIS database holding the statewide parcel data and
-DNR managed lands, [Martin](https://maplibre.org/martin/) serving them as vector tiles, and a
-MapLibre web map, plus two backend services (FastAPI): a [parcel service](services/parcel/README.md) for
-owner/address search and a [public-land service](services/public-land/README.md) for DNR properties and
-"public land near me". Other services are planned; see [services/README.md](services/README.md).
+**Current state:** everything runs locally in Docker. A PostGIS database holds the statewide parcel
+data (3.57M parcels), DNR managed lands and county boundaries. [Martin](https://maplibre.org/martin/)
+serves them as vector tiles. FastAPI services handle accounts, owner search and public land, and a
+MapLibre web map uses all of it through one API gateway that enforces JWT access control and records
+per-endpoint usage statistics.
 
 ```text
-docker-compose.yml   postgis + martin + parcel and public-land services (+ gdal tools for loading)
+                 ┌──────────────────────── docker compose ────────────────────────┐
+ web map ──────► │ gateway :8080 ──► auth          accounts, JWTs (RS256)          │
+ (Vite :5173)    │  JWT check   ──► parcel        owner/address search            │
+                 │  usage stats ──► public-land   DNR properties, land nearby     │
+                 │              ──► martin        vector tiles                    │
+                 │                      └──────────► PostGIS ◄──────────┘          │
+                 └─────────────────────────────────────────────────────────────────┘
+```
+
+| Component | Folder | Docs |
+|-----------|--------|------|
+| API gateway | `services/gateway` | [README](services/gateway/README.md) |
+| Auth service | `services/auth` | [README](services/auth/README.md) |
+| Parcel service | `services/parcel` | [README](services/parcel/README.md) |
+| Public-land service | `services/public-land` | [README](services/public-land/README.md) |
+| Tile server | `martin/` (config) | [Martin](https://maplibre.org/martin/) |
+| Web map | `frontend/` | below |
+
+```text
+docker-compose.yml   postgis, martin, gateway and services (+ gdal tools for loading)
 db/init/             SQL run on the first start of an empty database
 scripts/             data inspection and loading (bash; use Git Bash on Windows)
 data/raw/            downloaded datasets (gitignored)
 frontend/            Vite + TypeScript + MapLibre GL JS web map
 martin/              Martin tile server config
-services/            backend services (parcel and public-land built; others planned)
+services/            gateway, auth, parcel, public-land (camera and ml-worker planned)
+docs/                project requirements and status
 infra/k8s/           Kubernetes manifests (later)
 ```
 
@@ -42,14 +63,21 @@ docker compose up -d
 Check:
 
 ```bash
-docker compose ps                      # postgis "healthy", martin "Up", parcel and public-land "healthy"
+docker compose ps                      # every service "healthy" (martin "Up")
+curl http://localhost:8080/health      # the gateway, the web app's only entry point
 curl http://localhost:3000/catalog     # Martin's list of tile sources
-curl http://localhost:8001/health      # parcel service; API docs at http://localhost:8001/docs
-curl http://localhost:8002/health      # public-land service; API docs at http://localhost:8002/docs
 ```
 
 On the first start, `db/init/*.sql` enables PostGIS and creates the tables. Martin publishes every
 table with a geometry column in the `public` schema automatically.
+
+The services also listen on debug ports bound to localhost (parcel 8001, public-land 8002, auth
+8003, Martin 3000), each with interactive API docs at `/docs`. The web app only uses the gateway, and
+in a deployment only the gateway would be exposed.
+
+**Database created before a newer `db/init` file existed?** Init files only run on an empty volume.
+Apply new ones by hand, e.g. `source scripts/lib.sh && psql_db -f /dev/stdin < db/init/06_auth.sql`
+(all of them are safe to re-run).
 
 ### 2. Download the data into `data/raw/`
 
@@ -126,7 +154,14 @@ npm install
 npm run dev
 ```
 
-Open <http://localhost:5173>. The map fits to the loaded parcels and is locked to Wisconsin: you can't pan or zoom out past the state. Parcel outlines appear at zoom 13
+Open <http://localhost:5173> and **create an account** on the sign-in screen (the map and every API
+need a signed-in user). To make yourself an admin, which adds a **Usage stats** button to the panel:
+
+```bash
+docker compose exec auth python -m app.manage promote you@example.com   # then sign out and back in
+```
+
+The map fits to the loaded parcels and is locked to Wisconsin: you can't pan or zoom out past the state. Parcel outlines appear at zoom 13
 and above. Click a parcel for owner, acreage, parcel ID, county and the public/private flag.
 
 Getting around:
@@ -151,11 +186,71 @@ Getting around:
 - The URL keeps the current view (`#zoom/lat/lon`), so reloads stay put and links can be shared.
 - Bottom right shows the cursor's lat/lon. Click it to copy the last clicked point.
 - At low zoom, click the "Parcels show at zoom 13+" hint to zoom in.
+- **Account**: shows who's signed in; **Sign out**; for admins, **Usage stats** (requests, errors,
+  denied requests and latency for every endpoint).
 
-If Martin or the services aren't on their default ports (3000, 8001, 8002), copy
-`frontend/.env.example` to `frontend/.env.local` and set `VITE_MARTIN_URL`, `VITE_PARCEL_API_URL`
-or `VITE_PUBLIC_LAND_API_URL`. The map still works without the services; the features that need
-them say they're unavailable.
+If the gateway isn't on `localhost:8080`, copy `frontend/.env.example` to `frontend/.env.local` and set
+`VITE_API_URL`.
+
+## API
+
+Everything goes through the gateway at `http://localhost:8080`. Sign in once, then send the token as
+`Authorization: Bearer <token>`. Full reference: each service's README (linked above) and its
+interactive docs at `/docs` on its debug port.
+
+| Endpoint (via the gateway) | Access | Purpose |
+|----------------------------|--------|---------|
+| `POST /auth/register`, `POST /auth/login` | public | Create an account; get a token |
+| `GET /auth/me` | signed in | Who am I |
+| `GET /api/parcels/search?q=&county=&limit=` | signed in | Parcels by owner, address or parcel ID |
+| `GET /api/parcels/at?lon=&lat=` | signed in | Parcel at a point |
+| `GET /api/parcels/{id}?geometry=true` | signed in | One parcel, optionally with its outline |
+| `GET /api/public-land/properties/search?q=` | signed in | DNR properties by name |
+| `GET /api/public-land/properties/nearby?lon=&lat=&radius_km=&activity=` | signed in | Public land near a point, nearest first |
+| `GET /api/public-land/properties/{id}` | signed in | One property: acres by ownership type and activity |
+| `GET /api/public-land/land/at?lon=&lat=` | signed in | DNR land at a point and what the public may do there |
+| `GET /tiles/{source}/{z}/{x}/{y}` | signed in | Vector tiles (`parcels`, `dnr_public_land`, `counties`, …) |
+| `GET /admin/stats`, `DELETE /admin/stats` | admin | Usage statistics per endpoint; reset them |
+| `GET /auth/users`, `PATCH /auth/users/{id}` | admin | List accounts; change a role |
+
+### Use case: "Who owns this land, and where can I hunt nearby?"
+
+```bash
+API=http://localhost:8080
+
+# 1. Create an account and sign in
+curl -s -X POST $API/auth/register -H 'Content-Type: application/json' \
+  -d '{"email": "hunter@example.com", "password": "a long password"}'
+TOKEN=$(curl -s -X POST $API/auth/login -H 'Content-Type: application/json' \
+  -d '{"email": "hunter@example.com", "password": "a long password"}' | python -c "import sys, json; print(json.load(sys.stdin)['access_token'])")
+
+# Without the token, the API refuses: 401 {"detail": "Missing bearer token"}
+curl -s "$API/api/parcels/at?lon=-89.58&lat=46.054"
+
+# 2. Who owns the land at this spot near Boulder Junction?
+curl -s "$API/api/parcels/at?lon=-89.58&lat=46.054" -H "Authorization: Bearer $TOKEN"
+
+# 3. Is it DNR land, and can I hunt it?
+curl -s "$API/api/public-land/land/at?lon=-89.58&lat=46.054" -H "Authorization: Bearer $TOKEN"
+#    -> Northern Highland State Forest, DNR owned, hunting/fishing/trapping allowed
+
+# 4. Public hunting land within 25 km of Rhinelander, nearest first
+curl -s "$API/api/public-land/properties/nearby?lon=-89.41&lat=45.64&radius_km=25&activity=hunting" \
+  -H "Authorization: Bearer $TOKEN"
+
+# 5. Find a landowner to ask permission: search by owner name in one county
+curl -s "$API/api/parcels/search?q=smith&county=vilas&limit=5" -H "Authorization: Bearer $TOKEN"
+```
+
+### Use case: usage statistics (admin)
+
+```bash
+docker compose exec auth python -m app.manage promote hunter@example.com
+TOKEN=...   # sign in again: the new role is in tokens issued from now on
+curl -s $API/admin/stats -H "Authorization: Bearer $TOKEN"
+#    -> per endpoint: requests, 2xx/3xx/4xx/5xx, unauthorized (401/403), avg_ms, max_ms
+curl -s -X DELETE $API/admin/stats -H "Authorization: Bearer $TOKEN"   # reset, e.g. before a load test
+```
 
 ## Data model
 
@@ -260,10 +355,14 @@ the parcel and DNR layers, so the few shoreline parcels that extend a few metres
 ## Useful commands
 
 ```bash
-docker compose up -d                 # start postgis + martin + parcel and public-land services
-docker compose up -d --build parcel  # rebuild a service after code changes (or public-land)
-docker compose run --rm parcel pytest        # parcel service tests (throwaway parcel_test database)
-docker compose run --rm public-land pytest   # public-land service tests (throwaway public_land_test database)
+docker compose up -d                 # start everything
+docker compose up -d --build gateway # rebuild a service after code changes (auth, parcel, public-land, gateway)
+# Tests: each runs in its service's container against a throwaway database
+docker compose run --rm gateway pytest
+docker compose run --rm auth pytest
+docker compose run --rm parcel pytest
+docker compose run --rm public-land pytest
+docker compose exec auth python -m app.manage promote you@example.com   # make an admin
 docker compose down                  # stop (data is kept in the pgdata volume)
 docker compose down -v               # stop AND delete the database volume
 docker compose logs -f martin
