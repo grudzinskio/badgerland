@@ -58,6 +58,11 @@ def test_search_underscore_is_literal(client):
     assert owners(client.get("/parcels/search", params={"q": "pure_land"})) == ["PURE_LAND LLC"]
 
 
+def test_search_parcels_without_owner_sort_last(client):
+    # All three contain PURE; the one with no owner matched on its address.
+    assert owners(client.get("/parcels/search", params={"q": "pure"})) == ["PURE LAND CO", "PURE_LAND LLC", None]
+
+
 def test_search_has_more(client):
     r = client.get("/parcels/search", params={"q": "smith", "limit": 1})
     body = r.json()

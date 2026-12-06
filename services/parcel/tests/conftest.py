@@ -31,6 +31,7 @@ PARCELS = [
     ("USA IN TRUST LAC DU FLAMBEAU BAND", None, None, "004-400", "VILAS", (-89.90, 45.95)),
     ("PURE_LAND LLC", None, None, "005-500", "ONEIDA", (-89.30, 45.70)),
     ("PURE LAND CO", None, None, "006-600", "ONEIDA", (-89.20, 45.70)),
+    (None, None, "88 PURE LAKE RD", "007-700", "ONEIDA", (-89.10, 45.70)),  # no owner listed
 ]
 
 

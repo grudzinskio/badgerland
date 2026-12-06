@@ -54,13 +54,14 @@ async def search(
     ]
     if county:
         conditions.append(sql.SQL("county_name = {}").format(sql.Literal(county.upper())))
-    # Owners that start with the first term (usually a last name) come first.
+    # Owners that start with the first term (usually a last name) come first. coalesce:
+    # a parcel with no owner gives NULL here, which would otherwise sort first.
     starts_with = sql.Literal(like_pattern(terms[0])[1:])  # drop the leading %
     query = sql.SQL("""
         SELECT {cols}
         FROM public.parcels
         WHERE {where}
-        ORDER BY (owner_name_1 LIKE {starts_with}) DESC, owner_name_1, county_name, id
+        ORDER BY coalesce(owner_name_1 LIKE {starts_with}, false) DESC, owner_name_1, county_name, id
         LIMIT {limit}
     """).format(
         cols=SUMMARY_COLUMNS,
