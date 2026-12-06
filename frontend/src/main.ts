@@ -11,6 +11,7 @@ import {
   setWorkerUrl,
   type LngLatBoundsLike,
   type LngLatLike,
+  type GeoJSONSource,
   type MapGeoJSONFeature,
   type ExpressionSpecification,
   type StyleSpecification,
@@ -18,6 +19,8 @@ import {
 import { formatLngLat, setupCountyMenu, setupSearch } from './nav';
 import { ViewControl } from './view-control';
 import type { ParcelResult } from './parcel-api';
+import { propertyOutline, type MultiPolygon, type PropertySummary } from './public-land-api';
+import { setupNearby } from './nearby';
 // MapLibre 6 finds its worker relative to its own file, which breaks once Vite
 // pre-bundles it ("Worker failed to load"; vector tiles never draw). Point it at
 // the real worker file explicitly; ?url makes Vite serve it in dev and emit it in builds.
@@ -86,6 +89,7 @@ const COLORS = {
   public: '#8a4fd1',
   parcelOnLight: '#3a3a3a',
   parcelOnDark: '#ffd84d',
+  highlight: '#e8590c',
 };
 
 // DNR land is green where hunting is allowed and blue where it isn't
@@ -102,6 +106,8 @@ const DNR_FILL_COLOR: ExpressionSpecification = [
 const style: StyleSpecification = {
   version: 8,
   sources: {
+    // Outline of the DNR property picked in search or "Public land nearby".
+    'property-highlight': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
     ...Object.fromEntries(
       BASEMAPS.map((b) => [
         b.id,
@@ -232,6 +238,18 @@ const style: StyleSpecification = {
       'source-layer': 'wisconsin_mask',
       paint: { 'line-color': COLORS.stateBorder, 'line-width': 1.5 },
     },
+    {
+      id: 'property-highlight-fill',
+      type: 'fill',
+      source: 'property-highlight',
+      paint: { 'fill-color': COLORS.highlight, 'fill-opacity': 0.12 },
+    },
+    {
+      id: 'property-highlight-line',
+      type: 'line',
+      source: 'property-highlight',
+      paint: { 'line-color': COLORS.highlight, 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.5, 14, 3] },
+    },
   ],
 };
 
@@ -269,6 +287,8 @@ map.addControl(
     onReset: () => {
       popup.remove();
       searchMarker.remove();
+      clearPropertyHighlight();
+      document.getElementById('nearby-results')!.hidden = true;
       const input = document.getElementById('search-input') as HTMLInputElement;
       input.value = '';
       document.getElementById('search-results')!.hidden = true;
@@ -490,6 +510,37 @@ for (const layer of CLICKABLE_LAYERS) {
   });
 }
 
+// ---- Public land highlight ---------------------------------------------------
+
+let outlineRequest: AbortController | null = null;
+
+function setPropertyHighlight(geometry: MultiPolygon | null): void {
+  const source = map.getSource<GeoJSONSource>('property-highlight');
+  source?.setData({
+    type: 'FeatureCollection',
+    features: geometry ? [{ type: 'Feature', properties: {}, geometry }] : [],
+  });
+}
+
+function clearPropertyHighlight(): void {
+  outlineRequest?.abort();
+  setPropertyHighlight(null);
+}
+
+/** Zoom to a DNR property and outline it (the outline comes from the public-land service). */
+function goToProperty(p: PropertySummary): void {
+  popup.remove();
+  clearPropertyHighlight();
+  const [w, s, e, n] = p.bbox;
+  map.fitBounds([[w, s], [e, n]], { padding: 50, maxZoom: 15, bearing: 0, pitch: 0 });
+  outlineRequest = new AbortController();
+  propertyOutline(p.id, outlineRequest.signal)
+    .then(setPropertyHighlight)
+    .catch((err: Error) => {
+      if (err.name !== 'AbortError') console.error('[public-land]', err.message);
+    });
+}
+
 // ---- Search, county menu, coordinates, panel --------------------------------
 
 const searchMarker = new Marker({ color: '#e8590c' });
@@ -499,11 +550,23 @@ setupSearch(
   document.getElementById('search') as HTMLFormElement,
   document.getElementById('search-input') as HTMLInputElement,
   document.getElementById('search-results') as HTMLUListElement,
-  (lngLat) => {
-    searchMarker.setLngLat(lngLat).addTo(map);
-    map.flyTo({ center: lngLat, zoom: Math.max(map.getZoom(), 15) });
+  {
+    onCoordinates: (lngLat) => {
+      searchMarker.setLngLat(lngLat).addTo(map);
+      map.flyTo({ center: lngLat, zoom: Math.max(map.getZoom(), 15) });
+    },
+    onParcel: goToParcel,
+    onProperty: goToProperty,
   },
-  goToParcel,
+);
+
+setupNearby(
+  map,
+  document.getElementById('nearby') as HTMLFormElement,
+  document.getElementById('nearby-activity') as HTMLSelectElement,
+  document.getElementById('nearby-radius') as HTMLSelectElement,
+  document.getElementById('nearby-results') as HTMLUListElement,
+  goToProperty,
 );
 
 void setupCountyMenu(map, document.getElementById('county-select') as HTMLSelectElement);

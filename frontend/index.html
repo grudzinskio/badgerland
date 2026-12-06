@@ -15,10 +15,31 @@
       <div id="panel-body">
       <section>
         <form id="search" class="search" autocomplete="off" role="search">
-          <input id="search-input" type="search" placeholder="Owner, address, place or lat, lon" aria-label="Search owners, addresses, places or coordinates" />
+          <input id="search-input" type="search" placeholder="Owner, address, public land, place or lat, lon" aria-label="Search owners, addresses, public land, places or coordinates" />
           <button type="submit" aria-label="Search">Go</button>
         </form>
         <ul id="search-results" class="search-results" hidden></ul>
+      </section>
+      <section>
+        <h2>Public land nearby</h2>
+        <form id="nearby" class="nearby">
+          <div class="nearby-row">
+            <select id="nearby-activity" aria-label="Open to" title="Only land open to this activity">
+              <option value="hunting">Hunting</option>
+              <option value="fishing">Fishing</option>
+              <option value="trapping">Trapping</option>
+              <option value="">Any DNR land</option>
+            </select>
+            <select id="nearby-radius" aria-label="Distance">
+              <option value="5">5 mi</option>
+              <option value="10">10 mi</option>
+              <option value="25" selected>25 mi</option>
+              <option value="50">50 mi</option>
+            </select>
+          </div>
+          <button type="submit">Search around map center</button>
+        </form>
+        <ul id="nearby-results" class="search-results" hidden></ul>
       </section>
       <section hidden>
         <h2>Jump to county</h2>

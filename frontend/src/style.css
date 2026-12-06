@@ -146,7 +146,22 @@ body {
   background: #fff;
 }
 
-.search button {
+.nearby {
+  display: grid;
+  gap: 4px;
+}
+
+.nearby-row {
+  display: flex;
+  gap: 4px;
+}
+
+.nearby-row select:last-child {
+  flex: 0 0 72px;
+}
+
+.search button,
+.nearby button[type='submit'] {
   padding: 4px 10px;
   border: 1px solid var(--text);
   border-radius: 4px;

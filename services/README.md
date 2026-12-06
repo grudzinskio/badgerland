@@ -6,6 +6,7 @@ vector tiles; services add search, lookups and (later) uploads and auth.
 | Service | Status |
 |---------|--------|
 | [`parcel`](parcel/README.md) | Built: owner/address/parcel ID search, point lookup, parcel details. |
+| [`public-land`](public-land/README.md) | Built (DNR land): property search and summaries, public land nearby by activity, access rules at a point. County forest and federal land still to come. |
 | others  | Planned (below). |
 
 Planned services:
@@ -13,7 +14,6 @@ Planned services:
 | Service       | Purpose |
 |---------------|---------|
 | `auth`        | User accounts and JWT issuing/validation for the other services. |
-| `public-land` | DNR, county forest and federal public land queries and access info. |
 | `camera`      | Trail-camera pins on parcels and bulk photo upload; publishes upload events to Kafka. |
 | `ml-worker`   | Kafka consumer: MegaDetector (empty-photo filter) + SpeciesNet tagging, and the owner-name classifier that replaces the rule-based `likely_public` flag. |
 

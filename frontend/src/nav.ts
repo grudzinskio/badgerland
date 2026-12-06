@@ -1,6 +1,8 @@
 // Navigation helpers: owner/place/coordinate search, jump-to-county, cursor coordinates.
 import type { LngLatBoundsLike, Map } from 'maplibre-gl';
 import { isParcelQuery, searchParcels, type ParcelResult } from './parcel-api';
+import { searchProperties, type PropertySummary } from './public-land-api';
+import { formatAcres } from './nearby';
 
 type Bbox = [number, number, number, number];
 
@@ -54,8 +56,11 @@ export function setupSearch(
   form: HTMLFormElement,
   input: HTMLInputElement,
   results: HTMLUListElement,
-  onCoordinates: (lngLat: [number, number]) => void,
-  onParcel: (parcel: ParcelResult) => void,
+  handlers: {
+    onCoordinates: (lngLat: [number, number]) => void;
+    onParcel: (parcel: ParcelResult) => void;
+    onProperty: (property: PropertySummary) => void;
+  },
 ): void {
   let controller: AbortController | null = null;
 
@@ -101,7 +106,7 @@ export function setupSearch(
     const coords = parseCoordinates(query);
     if (coords) {
       results.hidden = true;
-      onCoordinates(coords);
+      handlers.onCoordinates(coords);
       return;
     }
 
@@ -112,19 +117,28 @@ export function setupSearch(
     const { signal } = controller;
     show([message('Searching…')]);
 
-    const [parcels, places] = await Promise.allSettled([
-      isParcelQuery(query) ? searchParcels(query, signal) : Promise.resolve(null),
+    const searchable = isParcelQuery(query); // both services need a word of 3+ characters
+    const [properties, parcels, places] = await Promise.allSettled([
+      searchable ? searchProperties(query, signal) : Promise.resolve(null),
+      searchable ? searchParcels(query, signal) : Promise.resolve(null),
       geocode(query, signal),
     ]);
     if (signal.aborted) return;
 
     const items: HTMLLIElement[] = [];
+    if (properties.status === 'fulfilled' && properties.value && properties.value.results.length > 0) {
+      items.push(heading('Public land'));
+      for (const p of properties.value.results) {
+        const detail = [p.admin_program, `${formatAcres(p.gis_acres ?? 0)} acres`].filter(Boolean).join(' · ');
+        items.push(choice(p.name, detail, () => handlers.onProperty(p)));
+      }
+    }
     if (parcels.status === 'fulfilled' && parcels.value && parcels.value.results.length > 0) {
       items.push(heading('Parcels'));
       for (const p of parcels.value.results) {
         const owner = p.owner_name_1 ?? '(no owner listed)';
         const detail = [p.site_address, p.county_name && `${p.county_name} Co.`].filter(Boolean).join(' · ');
-        items.push(choice(owner, detail, () => onParcel(p)));
+        items.push(choice(owner, detail, () => handlers.onParcel(p)));
       }
       if (parcels.value.has_more) items.push(message('More parcels match; add words to narrow it down.'));
     }
@@ -139,7 +153,8 @@ export function setupSearch(
         );
       }
     }
-    if (items.length === 0) items.push(message('No parcels or places found in Wisconsin.'));
+    if (items.length === 0) items.push(message('No public land, parcels or places found in Wisconsin.'));
+    if (properties.status === 'rejected') items.push(message('Public-land search is unavailable (is the public-land service running?).'));
     if (parcels.status === 'rejected') items.push(message('Owner search is unavailable (is the parcel service running?).'));
     if (places.status === 'rejected') items.push(message('Place search is unavailable right now.'));
     show(items);

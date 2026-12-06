@@ -7,17 +7,18 @@ JWT-protected microservices, and Kubernetes deployment.
 
 **Current state (foundation):** a local PostGIS database holding the statewide parcel data and
 DNR managed lands, [Martin](https://maplibre.org/martin/) serving them as vector tiles, and a
-MapLibre web map, plus the first backend service: a [parcel service](services/parcel/README.md)
-(FastAPI) for owner/address search. Other services are planned; see [services/README.md](services/README.md).
+MapLibre web map, plus two backend services (FastAPI): a [parcel service](services/parcel/README.md) for
+owner/address search and a [public-land service](services/public-land/README.md) for DNR properties and
+"public land near me". Other services are planned; see [services/README.md](services/README.md).
 
 ```text
-docker-compose.yml   postgis + martin + parcel service (+ gdal tools for loading)
+docker-compose.yml   postgis + martin + parcel and public-land services (+ gdal tools for loading)
 db/init/             SQL run on the first start of an empty database
 scripts/             data inspection and loading (bash; use Git Bash on Windows)
 data/raw/            downloaded datasets (gitignored)
 frontend/            Vite + TypeScript + MapLibre GL JS web map
 martin/              Martin tile server config
-services/            backend services (parcel built; others planned)
+services/            backend services (parcel and public-land built; others planned)
 infra/k8s/           Kubernetes manifests (later)
 ```
 
@@ -31,7 +32,7 @@ Everything runs locally. Nothing here uses cloud services.
 
 ## From a fresh clone to a working map
 
-### 1. Configure and start the database, tile server and parcel service
+### 1. Configure and start the database, tile server and services
 
 ```bash
 cp .env.example .env        # then change POSTGRES_PASSWORD
@@ -41,9 +42,10 @@ docker compose up -d
 Check:
 
 ```bash
-docker compose ps                      # postgis "healthy", martin "Up", parcel "healthy"
+docker compose ps                      # postgis "healthy", martin "Up", parcel and public-land "healthy"
 curl http://localhost:3000/catalog     # Martin's list of tile sources
 curl http://localhost:8001/health      # parcel service; API docs at http://localhost:8001/docs
+curl http://localhost:8002/health      # public-land service; API docs at http://localhost:8002/docs
 ```
 
 On the first start, `db/init/*.sql` enables PostGIS and creates the tables. Martin publishes every
@@ -129,12 +131,17 @@ and above. Click a parcel for owner, acreage, parcel ID, county and the public/p
 
 Getting around:
 
-- **Search** (on Enter, never per keystroke) finds two kinds of results side by side:
+- **Search** (on Enter, never per keystroke) finds three kinds of results side by side:
+  - **Public land**: DNR properties by name (`northern highland`), from the public-land service.
+    Picking one zooms to it and outlines the whole property in orange.
   - **Parcels** by owner name, site address or parcel ID, in any word order (`smith john`,
     `123 main st`), from the parcel service. Picking one zooms to it, outlines it and opens its popup.
   - **Places**: towns, lakes and roads in Wisconsin, via OpenStreetMap's free Nominatim geocoder.
 
   Or paste coordinates such as `45.95, -89.52`, `45.95N 89.52W` or `-89.52 45.95` to drop a pin.
+- **Public land nearby**: DNR properties around the map center, nearest first, within 5–50 miles,
+  optionally only land open to hunting, fishing or trapping. Each result shows the distance and the
+  acres open to that activity; click one to zoom to and outline it.
 - **Jump to county** menu.
 - **View buttons** (top right, under zoom): **reset** (house icon; back to all of Wisconsin, flat and
   north-up, and clears the popup and search pin), **rotate** left/right 15°, **3D/2D** tilt toggle, and a
@@ -145,9 +152,10 @@ Getting around:
 - Bottom right shows the cursor's lat/lon. Click it to copy the last clicked point.
 - At low zoom, click the "Parcels show at zoom 13+" hint to zoom in.
 
-If Martin isn't on `localhost:3000` or the parcel service isn't on `localhost:8001`, copy
-`frontend/.env.example` to `frontend/.env.local` and set `VITE_MARTIN_URL` / `VITE_PARCEL_API_URL`.
-Without the parcel service the map still works; search just shows places only.
+If Martin or the services aren't on their default ports (3000, 8001, 8002), copy
+`frontend/.env.example` to `frontend/.env.local` and set `VITE_MARTIN_URL`, `VITE_PARCEL_API_URL`
+or `VITE_PUBLIC_LAND_API_URL`. The map still works without the services; the features that need
+them say they're unavailable.
 
 ## Data model
 
@@ -235,6 +243,11 @@ On the map, DNR land is **green where hunting is allowed and blue where it isn't
 type and hunting access, with outlines simplified to about 50 m (about 1,200 shapes). The map draws it below zoom 10 instead of the
 82k individual parcels, which keeps state-wide tiles around 25 KB instead of 500 KB.
 
+`api.dnr_properties` is also rebuilt on every DNR load: one row per property (1,395) with acres by
+interest type and by activity, a bounding box and a merged outline. The public-land service reads it.
+It is in the `api` schema so Martin doesn't publish it as tiles. See
+[services/public-land/README.md](services/public-land/README.md).
+
 ### Counties and the Wisconsin mask
 
 `public.counties` comes from DNR County Boundaries 24K: `county_name` (`COUNTY_NAM`), `county_fips`
@@ -247,9 +260,10 @@ the parcel and DNR layers, so the few shoreline parcels that extend a few metres
 ## Useful commands
 
 ```bash
-docker compose up -d                 # start postgis + martin + parcel service
-docker compose up -d --build parcel  # rebuild the parcel service after code changes
-docker compose run --rm parcel pytest   # parcel service tests (throwaway parcel_test database)
+docker compose up -d                 # start postgis + martin + parcel and public-land services
+docker compose up -d --build parcel  # rebuild a service after code changes (or public-land)
+docker compose run --rm parcel pytest        # parcel service tests (throwaway parcel_test database)
+docker compose run --rm public-land pytest   # public-land service tests (throwaway public_land_test database)
 docker compose down                  # stop (data is kept in the pgdata volume)
 docker compose down -v               # stop AND delete the database volume
 docker compose logs -f martin
