@@ -452,14 +452,26 @@ body {
 }
 
 .login-brand {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 18px;
   padding: 36px 34px;
-  color: #eaf4e6;
-  background:
-    linear-gradient(170deg, rgba(255, 255, 255, 0.06), transparent 40%),
-    #24472e;
+  overflow: hidden;
+  color: #4a4538;
+  /* Paper-map cream, so it stands apart from the green page behind the card. */
+  background: #f5f0e3;
+  border-right: 1px solid #e6dfcc;
+}
+
+/* The same contour lines as the page, in map-brown, inside the panel. */
+.login-brand .login-topo {
+  position: absolute;
+  color: rgba(139, 109, 58, 0.16);
+}
+
+.login-brand > :not(.login-topo) {
+  position: relative;
 }
 
 .login-logo {
@@ -469,6 +481,7 @@ body {
   font-size: 18px;
   font-weight: 700;
   letter-spacing: 0.2px;
+  color: #1f2a22;
 }
 
 .login-brand h2 {
@@ -476,7 +489,7 @@ body {
   font-size: 26px;
   line-height: 1.2;
   font-weight: 700;
-  color: #fff;
+  color: #1f2a22;
   text-wrap: balance;
 }
 
@@ -488,7 +501,7 @@ body {
   list-style: none;
   font-size: 14px;
   line-height: 1.45;
-  color: #cfe3c9;
+  color: #4a4538;
 }
 
 .login-features li {
@@ -498,7 +511,7 @@ body {
 }
 
 .login-features li span {
-  color: #8fd18a;
+  color: var(--dnr);
   font-size: 9px;
   line-height: 20px;
 }
@@ -506,9 +519,9 @@ body {
 .login-stat {
   margin: auto 0 0;
   padding-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: 1px solid rgba(74, 69, 56, 0.15);
   font-size: 13px;
-  color: #a9c8a2;
+  color: #7a7262;
   font-variant-numeric: tabular-nums;
 }
 
@@ -653,6 +666,8 @@ body {
   .login-brand {
     gap: 10px;
     padding: 24px 28px;
+    border-right: 0;
+    border-bottom: 1px solid #e6dfcc;
   }
 
   .login-brand h2 {

@@ -13,6 +13,7 @@ export function ensureSignedIn(): Promise<Session> {
       ${TOPO_SVG}
       <div class="login-shell">
         <section class="login-brand" aria-hidden="true">
+          ${TOPO_SVG}
           <div class="login-logo">${LOGO_SVG}<span>BadgerLand</span></div>
           <h2>Know whose land you're on.</h2>
           <ul class="login-features">
@@ -121,9 +122,9 @@ async function showParcelCount(el: HTMLParagraphElement): Promise<void> {
 
 const LOGO_SVG = `
   <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
-    <rect width="32" height="32" rx="8" fill="#fff" fill-opacity="0.14"/>
-    <path d="M16 5 L23 15 H19.5 L25 23 H7 L12.5 15 H9 Z" fill="#cfe8c4"/>
-    <rect x="14.5" y="23" width="3" height="4" rx="1" fill="#cfe8c4"/>
+    <rect width="32" height="32" rx="8" fill="#2f8f4e"/>
+    <path d="M16 5 L23 15 H19.5 L25 23 H7 L12.5 15 H9 Z" fill="#fff"/>
+    <rect x="14.5" y="23" width="3" height="4" rx="1" fill="#fff"/>
   </svg>`;
 
 // Background: loose topographic contour lines.
