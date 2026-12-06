@@ -1,0 +1,13 @@
+# Martin tile server config. Docs: https://maplibre.org/martin/config-file.html
+listen_addresses: "0.0.0.0:3000"
+
+postgres:
+  # DATABASE_URL is built in docker-compose.yml from .env values.
+  connection_string: ${DATABASE_URL}
+  # Publish every table with a geometry column in the public schema
+  # (parcels, dnr_public_land). Raw imports in the staging schema are ignored.
+  auto_publish:
+    from_schemas:
+      - public
+    tables: true
+    functions: false

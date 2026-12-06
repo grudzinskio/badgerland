@@ -1,0 +1,63 @@
+name: badgerland
+
+services:
+  postgis:
+    image: postgis/postgis:17-3.5
+    # Tuned for bulk-loading ~3.6M statewide parcels on a dev machine.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - maintenance_work_mem=1GB
+      - -c
+      - max_wal_size=4GB
+    shm_size: 1g
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set in .env}
+      POSTGRES_USER: ${POSTGRES_USER:?set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  martin:
+    image: ghcr.io/maplibre/martin:1.16.1
+    command: ["--config", "/config/config.yaml"]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/${POSTGRES_DB}
+    ports:
+      - "127.0.0.1:${MARTIN_PORT:-3000}:3000"
+    volumes:
+      - ./martin:/config:ro
+    depends_on:
+      postgis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # GDAL tools for the data-loading scripts. Not started by `docker compose up`;
+  # the scripts call it with `docker compose run --rm gdal ...`.
+  gdal:
+    image: ghcr.io/osgeo/gdal:ubuntu-small-3.11.4
+    profiles: ["tools"]
+    environment:
+      PGHOST: postgis
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB}
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./data:/data:ro
+    depends_on:
+      postgis:
+        condition: service_healthy
+
+volumes:
+  pgdata:

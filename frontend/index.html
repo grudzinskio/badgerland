@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BadgerLand Map</title>
+  </head>
+  <body>
+    <div id="map"></div>
+    <aside id="panel" class="panel">
+      <div class="panel-head">
+        <h1>BadgerLand Map</h1>
+        <button id="panel-toggle" class="icon-btn" type="button" aria-expanded="true" aria-controls="panel-body" title="Hide panel">–</button>
+      </div>
+      <div id="panel-body">
+      <section>
+        <form id="search" class="search" autocomplete="off" role="search">
+          <input id="search-input" type="search" placeholder="Town, lake, road or lat, lon" aria-label="Search places or coordinates" />
+          <button type="submit" aria-label="Search">Go</button>
+        </form>
+        <ul id="search-results" class="search-results" hidden></ul>
+      </section>
+      <section hidden>
+        <h2>Jump to county</h2>
+        <select id="county-select" aria-label="Jump to county">
+          <option value="">Choose a county…</option>
+        </select>
+      </section>
+      <section>
+        <h2>Legend</h2>
+        <ul class="legend">
+          <li><span class="swatch swatch-dnr"></span>DNR land, hunting allowed</li>
+          <li><span class="swatch swatch-dnr-nohunt"></span>DNR land, no hunting</li>
+          <li><span class="swatch swatch-public"></span>Parcel, likely public owner</li>
+          <li><span class="swatch swatch-parcel"></span>Parcel boundary</li>
+          <li><span class="swatch swatch-county"></span>County line</li>
+        </ul>
+        <button id="zoom-hint" class="hint" type="button">Parcels show at zoom 13+. Click to zoom in here.</button>
+      </section>
+      <section>
+        <h2>Basemap</h2>
+        <div id="basemaps" class="basemaps"></div>
+      </section>
+      </div>
+    </aside>
+    <div id="coords" class="coords" title="Cursor position (lat, lon). Click to copy."></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
