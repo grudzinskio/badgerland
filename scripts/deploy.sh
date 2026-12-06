@@ -25,6 +25,7 @@ echo "== Copying $(git rev-parse --short HEAD) to $host"
 git archive --format=tar HEAD | ssh "${ssh_opts[@]}" "$host" '
   set -e
   rm -rf ~/badgerland.new && mkdir ~/badgerland.new && tar -x -C ~/badgerland.new
+  mkdir -p ~/badgerland.new/frontend/public   # holds the generated counties.json (not in git)
   [ -f ~/badgerland/.env ] && cp -p ~/badgerland/.env ~/badgerland.new/.env
   rm -rf ~/badgerland.old
   [ -d ~/badgerland ] && mv ~/badgerland ~/badgerland.old
