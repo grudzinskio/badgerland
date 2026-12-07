@@ -14,7 +14,15 @@ import sys
 from collections import defaultdict
 
 
-def main(path: str) -> None:
+def num(r: dict, key: str) -> float:
+    try:
+        return float(r[key])
+    except (ValueError, KeyError):
+        return float("nan")
+
+
+def stages(path: str) -> list[dict]:
+    """One dict per user count: users, rps, fail_pct, p50, p95, p99 (ms)."""
     rows = [r for r in csv.DictReader(open(path, newline="")) if r["Name"] == "Aggregated"]
     by_stage: dict[int, list[dict]] = defaultdict(list)
     stage_start: dict[int, float] = {}
@@ -26,21 +34,22 @@ def main(path: str) -> None:
         if ts - stage_start[users] >= 20:
             by_stage[users].append(r)
 
-    def num(r: dict, key: str) -> float:
-        try:
-            return float(r[key])
-        except (ValueError, KeyError):
-            return float("nan")
-
-    print("| Users | Requests/s | p50 ms | p95 ms | p99 ms | Failures |")
-    print("|------:|-----------:|-------:|-------:|-------:|---------:|")
+    out = []
     for users in sorted(by_stage):
         rs = by_stage[users]
         rps = statistics.mean(num(r, "Requests/s") for r in rs)
         fps = statistics.mean(num(r, "Failures/s") for r in rs)
         p = {k: statistics.median(num(r, k) for r in rs) for k in ("50%", "95%", "99%")}
-        fail = f"{100 * fps / rps:.1f}%" if rps else "-"
-        print(f"| {users} | {rps:.1f} | {p['50%']:.0f} | {p['95%']:.0f} | {p['99%']:.0f} | {fail} |")
+        out.append({"users": users, "rps": rps, "fail_pct": 100 * fps / rps if rps else float("nan"),
+                    "p50": p["50%"], "p95": p["95%"], "p99": p["99%"]})
+    return out
+
+
+def main(path: str) -> None:
+    print("| Users | Requests/s | p50 ms | p95 ms | p99 ms | Failures |")
+    print("|------:|-----------:|-------:|-------:|-------:|---------:|")
+    for s in stages(path):
+        print(f"| {s['users']} | {s['rps']:.1f} | {s['p50']:.0f} | {s['p95']:.0f} | {s['p99']:.0f} | {s['fail_pct']:.1f}% |")
 
 
 if __name__ == "__main__":

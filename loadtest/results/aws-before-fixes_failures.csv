@@ -1,0 +1,16 @@
+Method,Name,Error,Occurrences
+GET,/api/parcels/search,HTTPError('500 Server Error: Internal Server Error for url: /api/parcels/search'),363
+GET,/tiles/parcel_labels/{z}/{x}/{y},HTTPError('500 Server Error: Internal Server Error for url: /tiles/parcel_labels/{z}/{x}/{y}'),1
+POST,/auth/login,HTTPError('502 Server Error: Bad Gateway for url: /auth/login'),5
+POST,/auth/login,HTTPError('504 Server Error: Gateway Timeout for url: /auth/login'),17
+GET,/tiles/parcels/{z}/{x}/{y},HTTPError('408 Client Error: Request Timeout for url: /tiles/parcels/{z}/{x}/{y}'),1
+GET,/api/parcels/at,HTTPError('502 Server Error: Bad Gateway for url: /api/parcels/at'),2
+GET,/api/public-land/land/at,HTTPError('500 Server Error: Internal Server Error for url: /api/public-land/land/at'),3
+GET,/api/parcels/search,HTTPError('502 Server Error: Bad Gateway for url: /api/parcels/search'),2
+GET,/api/public-land/properties/nearby,HTTPError('500 Server Error: Internal Server Error for url: /api/public-land/properties/nearby'),6
+GET,/tiles/parcels/{z}/{x}/{y},HTTPError('502 Server Error: Bad Gateway for url: /tiles/parcels/{z}/{x}/{y}'),2
+GET,/tiles/dnr_public_land/{z}/{x}/{y},HTTPError('503 Server Error: Service Unavailable for url: /tiles/dnr_public_land/{z}/{x}/{y}'),2
+POST,/auth/login,HTTPError('500 Server Error: Internal Server Error for url: /auth/login'),6
+GET,/tiles/dnr_public_land/{z}/{x}/{y},HTTPError('500 Server Error: Internal Server Error for url: /tiles/dnr_public_land/{z}/{x}/{y}'),1
+GET,/tiles/parcels/{z}/{x}/{y},HTTPError('503 Server Error: Service Unavailable for url: /tiles/parcels/{z}/{x}/{y}'),14
+GET,/tiles/parcels/{z}/{x}/{y},HTTPError('500 Server Error: Internal Server Error for url: /tiles/parcels/{z}/{x}/{y}'),9

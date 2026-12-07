@@ -30,6 +30,8 @@ per-endpoint usage statistics. Everything runs in Docker, locally or on AWS
 | Tile server | `martin/` (config) | [Martin](https://maplibre.org/martin/) |
 | Web map | `frontend/` | [Using the map](docs/USING-THE-MAP.md) |
 
+**Report** (snapshots, performance, post mortem): [docs/REPORT.md](docs/REPORT.md)
+
 More: [using the map](docs/USING-THE-MAP.md) · [data and loading](docs/DATA.md) ·
 [development](docs/DEVELOPMENT.md) · [AWS deployment](docs/DEPLOY.md) ·
 [load test](loadtest/README.md) · [requirements](docs/REQUIREMENTS.md)

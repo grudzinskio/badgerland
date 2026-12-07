@@ -23,7 +23,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started
 | A3 | Event streaming (Kafka). | Photo uploads publish events; the ML worker consumes them. | ⬜ |
 | A4 | Machine learning service. | ML worker: MegaDetector (empty-photo filter) + SpeciesNet (species tags), and a self-trained owner-name classifier (public / private / corporate / tribal) replacing the rule-based `likely_public` flag. | ⬜ |
 | A5 | Agent-based microservices. | Not planned. | — |
-| A6 | Microservices testing and monitoring frameworks. | pytest suites per service (run in their containers against throwaway databases); load testing for the performance report; monitoring TBD. | 🚧 tests ✅ |
+| A6 | Microservices testing and monitoring frameworks. | pytest suites per service (run in their containers against throwaway databases); Locust load tests ([loadtest/](../loadtest/README.md)); per-endpoint usage statistics and CloudWatch metrics as monitoring. | ✅ |
 | A7 | Novel design, usefulness, entertainment value. | Free, Wisconsin-focused alternative to paid hunting map apps: every parcel and owner, DNR land with hunting/fishing/trapping access, public land near you, trail-cam photo sorting that works with any camera. | 🚧 |
 
 ## Submission requirements
@@ -34,11 +34,11 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started
 | README: description of the application | [README.md](../README.md) | ✅ |
 | README: installation instructions | [README.md](../README.md#installation), details in [DATA.md](DATA.md) | ✅ |
 | README: API documentation with simple use cases | [README.md](../README.md) "API" (endpoint table + curl use cases), service READMEs, each service's `/docs` (OpenAPI) | ✅ |
-| Report: snapshots and short descriptions of the app in use | report | ⬜ |
-| Report: performance report with response latency under load, showing some scalability | load-test program or off-the-shelf tool (e.g. k6 / Locust) against the gateway at increasing request rates and replica counts | ⬜ |
+| Report: snapshots and short descriptions of the app in use | [REPORT.md](REPORT.md#snapshots) | ✅ |
+| Report: performance report with response latency under load, showing some scalability | [loadtest/README.md](../loadtest/README.md): Locust, 10–150 users against AWS, 1 vs 2 workers (+32% throughput); summary in [REPORT.md](REPORT.md#performance) | ✅ |
 | Short in-class presentation (demo appreciated) | | ⬜ |
-| Project post mortem | report | ⬜ |
-| Feedback on the assignment | report | ⬜ |
+| Project post mortem | [REPORT.md](REPORT.md#post-mortem) | ✅ |
+| Feedback on the assignment | [REPORT.md](REPORT.md#feedback-on-the-assignment) (to write) | 🚧 |
 
 ## Assignment text (for reference)
 
