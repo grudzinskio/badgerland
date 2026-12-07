@@ -1,6 +1,8 @@
 """Load test for BadgerLand Map, run with Locust (https://locust.io).
 
-Each simulated user signs in once, then uses the map the way a person does: mostly
+The simulated users share one sign-in (a real user signs in once and keeps the token
+for 12 hours, so sign-ins are rare; argon2 hashing makes them deliberately slow and
+the gateway limits them). Each user then uses the map the way a person does: mostly
 loading vector tiles while panning around a town, sometimes searching owners,
 clicking a parcel or looking for public land nearby, with a pause between actions.
 The load steps up in stages (LOAD_STAGES users, STAGE_SECONDS each) so latency can
@@ -16,6 +18,7 @@ import math
 import os
 import random
 
+from gevent.lock import Semaphore
 from locust import HttpUser, LoadTestShape, between, task
 
 EMAIL = os.environ.get("LOADTEST_EMAIL", "")
@@ -34,6 +37,20 @@ OWNER_QUERIES = [
 ]
 ACTIVITIES = ["hunting", "fishing", "trapping", ""]
 
+_token: str | None = None
+_token_lock = Semaphore()
+
+
+def shared_token(client) -> str:
+    """Sign in once per Locust process; every simulated user reuses the token."""
+    global _token
+    with _token_lock:
+        if _token is None:
+            r = client.post("/auth/login", json={"email": EMAIL, "password": PASSWORD}, name="/auth/login")
+            r.raise_for_status()
+            _token = r.json()["access_token"]
+    return _token
+
 
 def tile_for(lon: float, lat: float, z: int) -> tuple[int, int]:
     n = 2 ** z
@@ -48,9 +65,7 @@ class MapUser(HttpUser):
     def on_start(self) -> None:
         if not EMAIL or not PASSWORD:
             raise RuntimeError("Set LOADTEST_EMAIL and LOADTEST_PASSWORD")
-        r = self.client.post("/auth/login", json={"email": EMAIL, "password": PASSWORD}, name="/auth/login")
-        r.raise_for_status()
-        self.client.headers["Authorization"] = f"Bearer {r.json()['access_token']}"
+        self.client.headers["Authorization"] = f"Bearer {shared_token(self.client)}"
         self.town = random.choice(TOWNS)
 
     def spot(self) -> tuple[float, float]:

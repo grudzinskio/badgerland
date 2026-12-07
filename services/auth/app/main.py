@@ -30,6 +30,16 @@ TOKEN_TTL_SECONDS = int(os.environ.get("TOKEN_TTL_MINUTES", "720")) * 60
 ALLOW_REGISTRATION = os.environ.get("ALLOW_REGISTRATION", "true").lower() not in ("0", "false", "no")
 
 hasher = PasswordHasher()  # argon2id with the library's recommended parameters
+# Each argon2 hash or check takes ~64 MB of memory and a CPU core for a moment. Let only
+# a couple run at once, so a burst of sign-ins (or someone flooding /auth/login) waits
+# in line instead of exhausting a small server's memory.
+HASH_SLOTS = asyncio.Semaphore(int(os.environ.get("HASH_CONCURRENCY", "2")))
+
+
+async def run_hasher(fn, *args):
+    async with HASH_SLOTS:
+        return await asyncio.to_thread(fn, *args)
+
 # Verified against when the email is unknown, so a login takes as long either way
 # and response time doesn't reveal which emails have accounts.
 DUMMY_HASH = hasher.hash("not-a-real-password")
@@ -143,7 +153,7 @@ async def jwks(request: Request):
 async def register(request: Request, body: Credentials):
     if not ALLOW_REGISTRATION:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="Sign-ups are closed")
-    password_hash = await asyncio.to_thread(hasher.hash, body.password)
+    password_hash = await run_hasher(hasher.hash, body.password)
     try:
         async with pool(request).connection() as conn:
             cur = await conn.execute(
@@ -163,7 +173,7 @@ async def login(request: Request, body: LoginRequest):
         )
         user = await cur.fetchone()
         try:
-            await asyncio.to_thread(hasher.verify, user["password_hash"] if user else DUMMY_HASH, body.password)
+            await run_hasher(hasher.verify, user["password_hash"] if user else DUMMY_HASH, body.password)
         except (VerificationError, InvalidHashError):
             user = None
         if user is None:
@@ -173,7 +183,7 @@ async def login(request: Request, body: LoginRequest):
         params: list[Any] = []
         if hasher.check_needs_rehash(user["password_hash"]):
             updates += ", password_hash = %s"
-            params.append(await asyncio.to_thread(hasher.hash, body.password))
+            params.append(await run_hasher(hasher.hash, body.password))
         cur = await conn.execute(
             f"UPDATE auth.users SET {updates} WHERE id = %s RETURNING {USER_COLUMNS}", (*params, user["id"])
         )

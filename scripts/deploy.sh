@@ -51,8 +51,9 @@ ip="$(curl -fsS https://checkip.amazonaws.com)"
 site="$(echo "$ip" | tr . -).sslip.io"
 sed -i '/^SITE_ADDRESS=/d' .env
 echo "SITE_ADDRESS=$site" >> .env
-docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --remove-orphans --wait
-docker image prune -f >/dev/null
+# </dev/null: this script arrives on stdin; don't let docker read the rest of it.
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --remove-orphans --wait </dev/null
+docker image prune -f >/dev/null </dev/null
 echo
 echo "Deployed: https://$site"
 REMOTE

@@ -37,6 +37,9 @@ services:
       - max_wal_size=2GB
       - -c
       - random_page_cost=1.1   # SSD (gp3)
+      - -c
+      - max_parallel_workers_per_gather=0   # 2 vCPUs serving many requests: parallel query
+                                            # only adds memory use (it exhausted /dev/shm under load)
     shm_size: 256m
     ports: !reset []
     restart: unless-stopped

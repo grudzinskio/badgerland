@@ -22,6 +22,9 @@ SEARCH_TEXT = sql.SQL("parcel_search_text(owner_name_1, owner_name_2, site_addre
 
 MAX_TERMS = 6
 
+# Most matches per group looked at before sorting; see search().
+CANDIDATES = 200
+
 
 def search_terms(query: str) -> list[str]:
     """Split a query into upper-cased words: 'Smith, John' -> ['SMITH', 'JOHN']."""
@@ -56,17 +59,34 @@ async def search(
         conditions.append(sql.SQL("county_name = {}").format(sql.Literal(county.upper())))
     # Owners that start with the first term (usually a last name) come first. coalesce:
     # a parcel with no owner gives NULL here, which would otherwise sort first.
+    #
+    # A common word ("county", "trust") matches hundreds of thousands of parcels, and
+    # sorting all of them to show 20 took seconds. So each group (owner starts with
+    # the term / everything else) takes at most CANDIDATES matches before sorting:
+    # with a LIMIT, Postgres stops reading the table early. Results stay correct for
+    # specific searches; for broad ones they're 20 of the matches, starts-with first,
+    # and has_more tells the client to narrow the search.
     starts_with = sql.Literal(like_pattern(terms[0])[1:])  # drop the leading %
+    where = sql.SQL(" AND ").join(conditions)
     query = sql.SQL("""
+        WITH prefix AS (
+          SELECT * FROM public.parcels
+          WHERE {where} AND owner_name_1 LIKE {starts_with}
+          LIMIT {candidates}
+        ), other AS (
+          SELECT * FROM public.parcels
+          WHERE {where} AND NOT coalesce(owner_name_1 LIKE {starts_with}, false)
+          LIMIT {candidates}
+        )
         SELECT {cols}
-        FROM public.parcels
-        WHERE {where}
-        ORDER BY coalesce(owner_name_1 LIKE {starts_with}, false) DESC, owner_name_1, county_name, id
+        FROM (SELECT *, true AS starts FROM prefix UNION ALL SELECT *, false FROM other) AS p
+        ORDER BY starts DESC, owner_name_1, county_name, id
         LIMIT {limit}
     """).format(
         cols=SUMMARY_COLUMNS,
-        where=sql.SQL(" AND ").join(conditions),
+        where=where,
         starts_with=starts_with,
+        candidates=sql.Literal(CANDIDATES),
         limit=sql.Literal(limit + 1),
     )
     cur = await conn.execute(query)

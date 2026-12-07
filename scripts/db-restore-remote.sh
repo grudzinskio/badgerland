@@ -23,9 +23,11 @@ ssh "${ssh_opts[@]}" "$host" bash -s <<'REMOTE'
 set -euo pipefail
 cd ~/badgerland
 c() { docker compose -f docker-compose.yml -f docker-compose.prod.yml "$@"; }
-c up -d --wait postgis
-c stop web gateway auth parcel public-land martin
-c cp ~/badgerland-restore.dump postgis:/tmp/restore.dump
+# Every command gets </dev/null: this script arrives on stdin, and anything that
+# reads stdin (docker compose exec) would swallow the rest of it.
+c up -d --wait postgis </dev/null
+c stop web gateway auth parcel public-land martin </dev/null
+c cp ~/badgerland-restore.dump postgis:/tmp/restore.dump </dev/null
 c exec -T postgis sh -c '
   set -e
   psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
@@ -33,8 +35,8 @@ c exec -T postgis sh -c '
     -c "CREATE DATABASE \"$POSTGRES_DB\""
   pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --no-owner --exit-on-error -j 2 /tmp/restore.dump
   psql -q -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "ANALYZE"
-  rm -f /tmp/restore.dump'
+  rm -f /tmp/restore.dump' </dev/null
 rm -f ~/badgerland-restore.dump
-c up -d --wait
+c up -d --wait </dev/null
 REMOTE
 echo "Restored in $(( (SECONDS - start) / 60 )) min. Create the admin account next (docs/DEPLOY.md)."
