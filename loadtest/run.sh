@@ -17,6 +17,6 @@ mkdir -p results
 docker run --rm -v "$PWD:/mnt/locust" -w /mnt/locust \
   -e LOADTEST_EMAIL -e LOADTEST_PASSWORD -e LOAD_STAGES -e STAGE_SECONDS \
   locustio/locust:2.43.1 -f locustfile.py --headless --host "$host" \
-  --csv "results/$name" --csv-full-history --only-summary
+  --csv "results/$name" --csv-full-history --only-summary \n  || echo "(Locust exits 1 when any request failed; the results are still saved)"
 
 python summarize.py "results/${name}_stats_history.csv"

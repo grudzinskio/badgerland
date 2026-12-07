@@ -15,6 +15,7 @@ TRUNCATE public.parcels RESTART IDENTITY;
 -- row by row for millions of parcels.
 DROP INDEX IF EXISTS public.parcels_geom_gist;
 DROP INDEX IF EXISTS public.parcels_owner_idx;
+DROP INDEX IF EXISTS public.parcels_owner_prefix;
 DROP INDEX IF EXISTS public.parcels_county_idx;
 DROP INDEX IF EXISTS public.parcels_search_trgm;
 
@@ -45,6 +46,7 @@ DELETE FROM public.parcels WHERE ST_IsEmpty(geom);
 
 CREATE INDEX parcels_geom_gist  ON public.parcels USING gist (geom);
 CREATE INDEX parcels_owner_idx  ON public.parcels (owner_name_1);
+CREATE INDEX parcels_owner_prefix ON public.parcels (owner_name_1 text_pattern_ops);
 CREATE INDEX parcels_county_idx ON public.parcels (county_name);
 CREATE INDEX parcels_search_trgm ON public.parcels
   USING gin (public.parcel_search_text(owner_name_1, owner_name_2, site_address, parcel_id) gin_trgm_ops);

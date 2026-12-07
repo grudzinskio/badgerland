@@ -49,6 +49,8 @@ RETURN upper(
 -- rebuilds them around the bulk insert.
 CREATE INDEX IF NOT EXISTS parcels_geom_gist  ON public.parcels USING gist (geom);
 CREATE INDEX IF NOT EXISTS parcels_owner_idx  ON public.parcels (owner_name_1);
+-- Owner names that start with a search term (LIKE 'SMITH%'); see services/parcel search().
+CREATE INDEX IF NOT EXISTS parcels_owner_prefix ON public.parcels (owner_name_1 text_pattern_ops);
 CREATE INDEX IF NOT EXISTS parcels_county_idx ON public.parcels (county_name);
 CREATE INDEX IF NOT EXISTS parcels_search_trgm ON public.parcels
   USING gin (public.parcel_search_text(owner_name_1, owner_name_2, site_address, parcel_id) gin_trgm_ops);
