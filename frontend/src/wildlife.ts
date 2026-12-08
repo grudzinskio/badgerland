@@ -99,18 +99,30 @@ export function setupWildlife(input: HTMLInputElement, result: HTMLElement): voi
         }
       }
 
+      // The best guess, and any other animal outlined in the photo, are "seen"; the
+      // rest are the model's other guesses for the same animal (Deer vs Elk).
+      const seen = found.animals.filter((a, i) => i === 0 || a.count > 0);
+      const guesses = found.animals.filter((a) => !seen.includes(a));
+      const pct = (a: Animal) => `${Math.round(a.confidence)}%`;
+
       const list = el('ul', 'photo-animals');
-      if (found.animals.length === 0) {
+      if (seen.length === 0) {
         list.append(el('li', 'muted', 'No animals found in this photo.'));
       }
-      for (const a of found.animals) {
+      for (const a of seen) {
         const li = el('li');
-        const seen = a.count > 1 ? ` · ${a.count} seen` : '';
-        li.append(el('strong', undefined, a.name), el('span', 'muted', ` ${Math.round(a.confidence)}%${seen}`));
+        const many = a.count > 1 ? ` · ${a.count} in the photo` : '';
+        li.append(el('strong', undefined, a.name), el('span', 'muted', ` ${pct(a)}${many}`));
         list.append(li);
       }
+      if (guesses.length) {
+        list.append(el('li', 'muted', `Other guesses: ${guesses.map((a) => `${a.name} ${pct(a)}`).join(', ')}`));
+      }
       const animalNames = new Set(found.animals.map((a) => a.name));
-      const other = found.labels.filter((l) => !animalNames.has(l.name)).slice(0, 6).map((l) => l.name);
+      const other = found.labels
+        .filter((l) => !animalNames.has(l.name) && !['Animal', 'Mammal', 'Wildlife'].includes(l.name))
+        .slice(0, 6)
+        .map((l) => l.name);
       const footer = el(
         'p',
         'photo-status muted',

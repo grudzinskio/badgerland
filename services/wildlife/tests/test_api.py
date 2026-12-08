@@ -122,3 +122,19 @@ def test_missing_credentials_are_looked_up_again(client, monkeypatch):
     assert app.state.rekognition is None  # the next photo builds a new client
     monkeypatch.setattr("app.main.rekognition_client", lambda: FakeRekognition(DEER_PHOTO))
     assert client.post("/identify", content=JPEG).status_code == 200
+
+
+def test_outline_goes_to_the_most_likely_animal_and_parts_are_not_animals(client):
+    box = {"Left": 0.2, "Top": 0.1, "Width": 0.5, "Height": 0.8}
+    use(FakeRekognition({"Labels": [
+        {"Name": "Deer", "Confidence": 99.9, "Instances": [], "Parents": [{"Name": "Mammal"}], "Categories": [{"Name": "Animals and Pets"}]},
+        {"Name": "Antelope", "Confidence": 99.7, "Parents": [{"Name": "Mammal"}], "Categories": [{"Name": "Animals and Pets"}],
+         "Instances": [{"BoundingBox": box, "Confidence": 99}]},
+        {"Name": "Elk", "Confidence": 99.4, "Parents": [{"Name": "Mammal"}], "Categories": [{"Name": "Animals and Pets"}],
+         "Instances": [{"BoundingBox": {**box, "Left": 0.21}, "Confidence": 90}]},
+        {"Name": "Antler", "Confidence": 95.6, "Instances": [], "Parents": [], "Categories": [{"Name": "Animals and Pets"}]},
+    ]}))
+    body = client.post("/identify", content=JPEG).json()
+    assert [(a["name"], a["count"]) for a in body["animals"]] == [("Deer", 1), ("Antelope", 0), ("Elk", 0)]
+    assert body["animals"][0]["boxes"][0]["left"] == 0.2
+    assert "Antler" in [l["name"] for l in body["labels"]]

@@ -28,6 +28,8 @@ ANIMAL_CATEGORIES = {"Animals and Pets"}
 ANIMAL_PARENTS = {"Animal", "Mammal", "Bird", "Wildlife", "Reptile", "Amphibian", "Fish", "Insect"}
 # Labels too generic to be worth listing as "the animal".
 GENERIC = {"Animal", "Mammal", "Wildlife", "Vertebrate"}
+# Parts of an animal: kept as labels, not listed as animals.
+PARTS = {"Antler", "Horn", "Fur", "Feather", "Beak", "Paw", "Claw", "Tusk", "Wing", "Tail", "Hoof"}
 
 
 class Box(BaseModel):
@@ -69,11 +71,20 @@ def is_animal(label: dict[str, Any]) -> bool:
     return bool(categories & ANIMAL_CATEGORIES or parents & ANIMAL_PARENTS or label.get("Name") in ANIMAL_PARENTS)
 
 
+def overlap(a: Box, b: Box) -> float:
+    """Intersection over union of two boxes: 1 for the same box, 0 for disjoint ones."""
+    w = max(0.0, min(a.left + a.width, b.left + b.width) - max(a.left, b.left))
+    h = max(0.0, min(a.top + a.height, b.top + b.height) - max(a.top, b.top))
+    inter = w * h
+    union = a.width * a.height + b.width * b.height - inter
+    return inter / union if union > 0 else 0.0
+
+
 def summarize(response: dict[str, Any], photos_left: int) -> Identification:
     labels = sorted(response.get("Labels", []), key=lambda l: -l.get("Confidence", 0))
     animals = []
     for label in labels:
-        if not is_animal(label) or label["Name"] in GENERIC:
+        if not is_animal(label) or label["Name"] in GENERIC or label["Name"] in PARTS:
             continue
         boxes = [
             Box(
@@ -84,6 +95,20 @@ def summarize(response: dict[str, Any], photos_left: int) -> Identification:
             if "BoundingBox" in i
         ]
         animals.append(Animal(name=label["Name"], confidence=round(label["Confidence"], 1), count=len(boxes), boxes=boxes))
+    # Rekognition often outlines an animal under a less likely label ("Antelope") and gives
+    # the most likely one ("Deer") no outline. Move those outlines to the most likely animal,
+    # so the photo is labelled with the best guess.
+    if animals and not animals[0].boxes:
+        moved: list[Box] = []
+        for other in animals[1:]:
+            for box in other.boxes:
+                if all(overlap(box, m) < 0.5 for m in moved):
+                    moved.append(box)
+        animals[0].boxes, animals[0].count = moved, len(moved)
+    if animals:
+        for other in animals[1:]:
+            other.boxes = [b for b in other.boxes if all(overlap(b, t) < 0.5 for t in animals[0].boxes)]
+            other.count = len(other.boxes)
     # A photo with only generic labels ("Animal", "Mammal") still has an animal in it.
     if not animals:
         for label in labels:
