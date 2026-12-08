@@ -649,10 +649,45 @@ void setupCountyMenu(map, document.getElementById('county-select') as HTMLSelect
 
 // ---- Account -------------------------------------------------------------------
 
+// The ⋮ menu in the panel header: who's signed in, usage stats (admins), sign out.
+const accountButton = document.getElementById('account-btn') as HTMLButtonElement;
+const accountMenu = document.getElementById('account-menu')!;
 document.getElementById('account-email')!.textContent =
-  session.user.role === 'admin' ? `${session.user.email} (admin)` : session.user.email;
+  session.user.role === 'admin' ? `${session.user.email} · admin` : session.user.email;
+const setMenu = (open: boolean) => {
+  accountMenu.hidden = !open;
+  accountButton.setAttribute('aria-expanded', String(open));
+};
+accountButton.addEventListener('click', (e) => {
+  e.stopPropagation();
+  setMenu(accountMenu.hidden !== false);
+});
+accountMenu.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('button')) setMenu(false); // a choice was made
+});
+document.addEventListener('click', (e) => {
+  if (!accountMenu.hidden && !accountMenu.contains(e.target as Node)) setMenu(false);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !accountMenu.hidden) {
+    setMenu(false);
+    accountButton.focus();
+  }
+});
 document.getElementById('sign-out')!.addEventListener('click', signOut);
 if (session.user.role === 'admin') setupAdminStats(document.getElementById('admin-stats') as HTMLButtonElement);
+
+// Panel groups (Public land nearby, Trail cameras, Map, Legend) remember whether they're open.
+const GROUPS_KEY = 'badgerland.panelGroups';
+const groupState: Record<string, boolean> = JSON.parse(localStorage.getItem(GROUPS_KEY) ?? '{}');
+for (const group of document.querySelectorAll<HTMLDetailsElement>('details.group')) {
+  const name = group.dataset.group!;
+  if (name in groupState) group.open = groupState[name];
+  group.addEventListener('toggle', () => {
+    groupState[name] = group.open;
+    localStorage.setItem(GROUPS_KEY, JSON.stringify(groupState));
+  });
+}
 
 const coords = document.getElementById('coords')!;
 map.on('mousemove', (e) => {
@@ -676,6 +711,5 @@ panelToggle.addEventListener('click', () => {
   const open = panelBody.hidden;
   panelBody.hidden = !open;
   panelToggle.setAttribute('aria-expanded', String(open));
-  panelToggle.textContent = open ? '–' : '+';
   panelToggle.title = open ? 'Hide panel' : 'Show panel';
 });

@@ -4,7 +4,7 @@ Open the web app (<http://localhost:5173> locally) and sign in. The map and ever
 signed-in user.
 
 The map fits to the loaded parcels and is locked to Wisconsin: you can't pan or zoom out past the state. Parcel outlines appear at zoom 13
-and above, and owner names are written on the parcels from zoom 14 (turn them off under **Basemap**). Click a parcel for owner, acreage, parcel ID, county and the public/private flag.
+and above, and owner names are written on the parcels from zoom 14 (turn them off with the **Owner names** switch under **Map**). Click a parcel for owner, acreage, parcel ID, county and the public/private flag.
 
 Getting around:
 
@@ -26,7 +26,9 @@ Getting around:
   the camera. Older photos are thumbnails below. The side panel lists your cameras with their photo
   count and the last animal seen. Only you see your cameras. Identifying photos needs AWS
   credentials where the service runs (the IAM role on the AWS deployment); without them it says so.
-- **Jump to county** menu.
+- **Map**: the basemap (Streets, Topo, Satellite), the **Owner names** switch, and **Jump to county**.
+  **Legend** explains the colors. Each section of the panel folds open and closed, and the panel
+  remembers which are open; the arrow at the top right hides the whole panel.
 - **View buttons** (top right, under zoom): **reset** (house icon; back to all of Wisconsin, flat and
   north-up, and clears the popup and search pin), **rotate** left/right 15°, **3D/2D** tilt toggle, and a
   **compass** that shows north and straightens the map when clicked. Mouse and touch gestures no longer
@@ -34,9 +36,9 @@ Getting around:
 - **My location** and **fullscreen** buttons (top right).
 - The URL keeps the current view (`#zoom/lat/lon`), so reloads stay put and links can be shared.
 - Bottom right shows the cursor's lat/lon. Click it to copy the last clicked point.
-- At low zoom, click the "Parcels show at zoom 13+" hint to zoom in.
-- **Account**: shows who's signed in; **Sign out**; for admins, **Usage stats** (requests, errors,
-  denied requests and latency for every endpoint).
+- At low zoom, click the "Parcels show from zoom 13" hint under **Map** to zoom in.
+- **⋮ menu** (top of the panel): who's signed in, **Usage stats** for admins (requests, errors,
+  denied requests and latency for every endpoint), and **Sign out**.
 
 If the gateway isn't on `localhost:8080`, copy `frontend/.env.example` to `frontend/.env.local` and set
 `VITE_API_URL`.

@@ -9,74 +9,97 @@
     <div id="map"></div>
     <aside id="panel" class="panel">
       <div class="panel-head">
-        <h1>BadgerLand Map</h1>
-        <button id="panel-toggle" class="icon-btn" type="button" aria-expanded="true" aria-controls="panel-body" title="Hide panel">–</button>
-      </div>
-      <div id="panel-body">
-      <section>
-        <form id="search" class="search" autocomplete="off" role="search">
-          <input id="search-input" type="search" placeholder="Owner, address, public land, place or lat, lon" aria-label="Search owners, addresses, public land, places or coordinates" />
-          <button type="submit" aria-label="Search">Go</button>
-        </form>
-        <ul id="search-results" class="search-results" hidden></ul>
-      </section>
-      <section>
-        <h2>Public land nearby</h2>
-        <form id="nearby" class="nearby">
-          <div class="nearby-row">
-            <select id="nearby-activity" aria-label="Open to" title="Only land open to this activity">
-              <option value="hunting">Hunting</option>
-              <option value="fishing">Fishing</option>
-              <option value="trapping">Trapping</option>
-              <option value="">Any DNR land</option>
-            </select>
-            <select id="nearby-radius" aria-label="Distance">
-              <option value="5">5 mi</option>
-              <option value="10">10 mi</option>
-              <option value="25" selected>25 mi</option>
-              <option value="50">50 mi</option>
-            </select>
-          </div>
-          <button type="submit">Search around map center</button>
-        </form>
-        <ul id="nearby-results" class="search-results" hidden></ul>
-      </section>
-      <section>
-        <h2>Trail cameras</h2>
-        <button id="camera-add" class="camera-add" type="button">Place a camera on the map</button>
-        <p id="camera-hint" class="camera-hint" hidden>Click the map where the camera is. Esc cancels.</p>
-        <ul id="camera-list" class="search-results camera-list"></ul>
-      </section>
-      <section hidden>
-        <h2>Jump to county</h2>
-        <select id="county-select" aria-label="Jump to county">
-          <option value="">Choose a county…</option>
-        </select>
-      </section>
-      <section>
-        <h2>Legend</h2>
-        <ul class="legend">
-          <li><span class="swatch swatch-dnr"></span>DNR land, hunting allowed</li>
-          <li><span class="swatch swatch-dnr-nohunt"></span>DNR land, no hunting</li>
-          <li><span class="swatch swatch-public"></span>Parcel, likely public owner</li>
-          <li><span class="swatch swatch-parcel"></span>Parcel boundary</li>
-          <li><span class="swatch swatch-county"></span>County line</li>
-        </ul>
-        <button id="zoom-hint" class="hint" type="button">Parcels show at zoom 13+. Click to zoom in here.</button>
-      </section>
-      <section>
-        <h2>Basemap</h2>
-        <div id="basemaps" class="basemaps"></div>
-        <label class="check"><input id="owner-labels" type="checkbox" checked /> Owner names on parcels (zoom 14+)</label>
-      </section>
-      <section class="account">
-        <h2>Account</h2>
-        <div id="account-email" class="account-email"></div>
-        <div class="account-actions">
-          <button id="admin-stats" type="button" hidden>Usage stats</button>
-          <button id="sign-out" type="button">Sign out</button>
+        <div class="brand">
+          <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <rect width="32" height="32" rx="8" fill="#2f8f4e" />
+            <path d="M16 5 L23 15 H19.5 L25 23 H7 L12.5 15 H9 Z" fill="#fff" />
+            <rect x="14.5" y="23" width="3" height="4" rx="1" fill="#fff" />
+          </svg>
+          <h1>BadgerLand</h1>
         </div>
-      </section>
+        <div class="head-actions">
+          <button id="account-btn" class="icon-btn" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu" title="Account">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="12" cy="19" r="1.8" /></svg>
+          </button>
+          <button id="panel-toggle" class="icon-btn" type="button" aria-expanded="true" aria-controls="panel-body" title="Hide panel">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          </button>
+        </div>
+        <div id="account-menu" class="menu" role="menu" hidden>
+          <div class="menu-user">
+            <span class="menu-label">Signed in as</span>
+            <span id="account-email" class="menu-email"></span>
+          </div>
+          <button id="admin-stats" type="button" role="menuitem" hidden>Usage stats</button>
+          <button id="sign-out" type="button" role="menuitem">Sign out</button>
+        </div>
+      </div>
+      <div id="panel-body" class="panel-body">
+        <section class="search-block">
+          <form id="search" class="search" autocomplete="off" role="search">
+            <input id="search-input" type="search" placeholder="Owner, address, place…" aria-label="Search owners, addresses, public land, places or coordinates" title="Owner, address, parcel ID, public land, place, or lat, lon" />
+            <button type="submit" aria-label="Search">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2.2" /><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg>
+            </button>
+          </form>
+          <ul id="search-results" class="search-results" hidden></ul>
+        </section>
+
+        <details class="group" data-group="nearby" open>
+          <summary>Public land nearby</summary>
+          <form id="nearby" class="nearby">
+            <div class="nearby-row">
+              <select id="nearby-activity" aria-label="Open to" title="Only land open to this activity">
+                <option value="hunting">Hunting</option>
+                <option value="fishing">Fishing</option>
+                <option value="trapping">Trapping</option>
+                <option value="">Any DNR land</option>
+              </select>
+              <select id="nearby-radius" aria-label="Distance">
+                <option value="5">5 mi</option>
+                <option value="10">10 mi</option>
+                <option value="25" selected>25 mi</option>
+                <option value="50">50 mi</option>
+              </select>
+            </div>
+            <button type="submit" class="btn-primary">Search around map center</button>
+          </form>
+          <ul id="nearby-results" class="search-results" hidden></ul>
+        </details>
+
+        <details class="group" data-group="cameras" open>
+          <summary>Trail cameras</summary>
+          <button id="camera-add" class="btn-secondary" type="button">+ Place a camera</button>
+          <p id="camera-hint" class="camera-hint" hidden>Click the map where the camera is. Esc cancels.</p>
+          <ul id="camera-list" class="search-results camera-list"></ul>
+        </details>
+
+        <details class="group" data-group="map" open>
+          <summary>Map</summary>
+          <div id="basemaps" class="basemaps" role="group" aria-label="Basemap"></div>
+          <label class="switch">
+            <input id="owner-labels" type="checkbox" checked />
+            <span class="switch-track" aria-hidden="true"></span>
+            <span>Owner names <small>zoom 14+</small></span>
+          </label>
+          <section class="county-field" hidden>
+            <select id="county-select" aria-label="Jump to county">
+              <option value="">Jump to county…</option>
+            </select>
+          </section>
+          <button id="zoom-hint" class="hint" type="button">Parcels show from zoom 13. Zoom in here</button>
+        </details>
+
+        <details class="group" data-group="legend">
+          <summary>Legend</summary>
+          <ul class="legend">
+            <li><span class="swatch swatch-dnr"></span>DNR land, hunting allowed</li>
+            <li><span class="swatch swatch-dnr-nohunt"></span>DNR land, no hunting</li>
+            <li><span class="swatch swatch-public"></span>Parcel, likely public owner</li>
+            <li><span class="swatch swatch-parcel"></span>Parcel boundary</li>
+            <li><span class="swatch swatch-county"></span>County line</li>
+          </ul>
+        </details>
       </div>
     </aside>
     <div id="coords" class="coords" title="Cursor position (lat, lon). Click to copy."></div>
