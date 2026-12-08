@@ -854,6 +854,8 @@ body {
 
 .camera-popup {
   width: 280px;
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
   font-size: 12px;
 }
 

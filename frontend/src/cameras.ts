@@ -65,6 +65,18 @@ export function setupCameras(map: Map, addButton: HTMLButtonElement, hint: HTMLE
     openCameraId = null;
   });
 
+  /** Pan the map so the whole popup is on screen (it grows when a photo loads). */
+  const keepInView = () => {
+    const box = popup.getElement()?.getBoundingClientRect();
+    const mapBox = map.getContainer().getBoundingClientRect();
+    if (!box) return;
+    const margin = 12;
+    let dy = 0;
+    if (box.top < mapBox.top + margin) dy = box.top - mapBox.top - margin;
+    else if (box.bottom > mapBox.bottom - margin) dy = Math.min(box.bottom - mapBox.bottom + margin, box.top - mapBox.top - margin);
+    if (dy !== 0) map.panBy([0, dy], { duration: 300 });
+  };
+
   // ---- the list in the side panel ---------------------------------------------------
 
   const renderList = () => {
@@ -243,6 +255,9 @@ export function setupCameras(map: Map, addButton: HTMLButtonElement, hint: HTMLE
         const v = photoView(src, photo, `Uploaded ${when}.`);
         v.append(del);
         view.replaceChildren(v);
+        const img = v.querySelector('img');
+        if (img && !img.complete) await new Promise((r) => img.addEventListener('load', r, { once: true }));
+        keepInView();
       } catch (err) {
         view.replaceChildren(el('p', 'photo-status photo-error', message(err)));
       }
@@ -348,6 +363,7 @@ export function setupCameras(map: Map, addButton: HTMLButtonElement, hint: HTMLE
       if (openCameraId !== cameraId) return;
       renderStrip();
       if (photos[0]) await show(photos[0]);
+      else keepInView();
     } catch (err) {
       view.replaceChildren(el('p', 'photo-status photo-error', message(err)));
     }
