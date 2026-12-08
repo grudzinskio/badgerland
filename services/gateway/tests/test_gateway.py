@@ -175,3 +175,20 @@ def test_endpoint_templates(path, status, expected):
 
 def test_health(client):
     assert client.get("/health").json() == {"status": "ok", "database": "ok"}
+
+
+# --- wildlife photos -----------------------------------------------------------
+
+def test_wildlife_route_takes_photos_up_to_5_mb(client, user_headers):
+    photo = b"j" * (1024 * 1024)  # echo() decodes the body, so ASCII stands in for a JPEG
+    r = client.post("/api/wildlife/identify", content=photo, headers={**user_headers, "Content-Type": "image/jpeg"})
+    assert r.status_code == 200
+    body = r.json()
+    assert (body["upstream"], body["path"], len(body["body"])) == ("wildlife", "/identify", len(photo))
+    assert body["headers"]["x-user-id"] == "42"
+
+
+def test_wildlife_route_refuses_bigger_photos_and_needs_a_token(client, user_headers):
+    big = b"j" * (5 * 1024 * 1024 + 1)
+    assert client.post("/api/wildlife/identify", content=big, headers=user_headers).status_code == 413
+    assert client.post("/api/wildlife/identify", content=b"j").status_code == 401

@@ -141,6 +141,7 @@ def client(database, fake_auth):
     os.environ.update(
         AUTH_URL="http://auth:8000", PARCEL_URL="http://parcel:8000",
         PUBLIC_LAND_URL="http://public-land:8000", TILES_URL="http://martin:3000",
+        WILDLIFE_URL="http://wildlife:8000",
         STATS_FLUSH_SECONDS="3600",  # tests flush explicitly via /admin/stats
         RATE_LIMIT_SCALE="1000",  # effectively off; test_ratelimit.py swaps in real limits
     )

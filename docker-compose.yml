@@ -69,6 +69,7 @@ services:
       AUTH_URL: http://auth:8000
       PARCEL_URL: http://parcel:8000
       PUBLIC_LAND_URL: http://public-land:8000
+      WILDLIFE_URL: http://wildlife:8000
       TILES_URL: http://martin:3000
       RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
       RATE_LIMIT_SCALE: ${RATE_LIMIT_SCALE:-1}
@@ -113,6 +114,18 @@ services:
     depends_on:
       postgis:
         condition: service_healthy
+    restart: unless-stopped
+
+  # Trail-camera photos: which animals are in them, via Amazon Rekognition
+  # (services/wildlife). Needs AWS credentials: on EC2 the instance's IAM role.
+  # Docs at http://localhost:8004/docs.
+  wildlife:
+    build: ./services/wildlife
+    environment:
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      PHOTO_DAILY_LIMIT: ${PHOTO_DAILY_LIMIT:-300}
+    ports:
+      - "127.0.0.1:${WILDLIFE_PORT:-8004}:8000"
     restart: unless-stopped
 
   # GDAL tools for the data-loading scripts. Not started by `docker compose up`;

@@ -21,6 +21,7 @@ import { ViewControl } from './view-control';
 import type { ParcelResult } from './parcel-api';
 import { propertyOutline, type MultiPolygon, type PropertySummary } from './public-land-api';
 import { setupNearby } from './nearby';
+import { setupWildlife } from './wildlife';
 import { ensureSignedIn } from './login';
 import { API_URL, apiFetch, getSession, signOut } from './session';
 import { setupAdminStats } from './admin-stats';
@@ -633,6 +634,11 @@ setupNearby(
   document.getElementById('nearby-radius') as HTMLSelectElement,
   document.getElementById('nearby-results') as HTMLUListElement,
   goToProperty,
+);
+
+setupWildlife(
+  document.getElementById('photo-input') as HTMLInputElement,
+  document.getElementById('photo-result') as HTMLElement,
 );
 
 void setupCountyMenu(map, document.getElementById('county-select') as HTMLSelectElement);

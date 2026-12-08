@@ -31,6 +31,8 @@ RULES = {
     "login-account": Rule("login-account", per_minute=5, burst=5),  # per account: stops password guessing
     "register-ip": Rule("register-ip", per_minute=20 / 60, burst=20),  # per IP: 20 accounts an hour
     "auth-other": Rule("auth-other", per_minute=120, burst=60),  # per IP: /auth/me, JWKS, admin user calls
+    "photos": Rule("photos", per_minute=6, burst=10),            # per user: trail-cam photos (~$0.001 each)
+    "photos-global": Rule("photos-global", per_minute=30, burst=30),  # all users' photos together
 }
 
 

@@ -19,6 +19,10 @@ Getting around:
 - **Public land nearby**: DNR properties around the map center, nearest first, within 5–50 miles,
   optionally only land open to hunting, fishing or trapping. Each result shows the distance and the
   acres open to that activity; click one to zoom to and outline it.
+- **Trail cam photo**: choose a photo and the wildlife service tells you which animals are in it,
+  outlined on the photo with Amazon Rekognition's confidence, plus what else it saw (trees, snow,
+  night). Big photos are scaled down before upload. This needs AWS credentials where the service
+  runs (the IAM role on the AWS deployment); without them it says so.
 - **Jump to county** menu.
 - **View buttons** (top right, under zoom): **reset** (house icon; back to all of Wisconsin, flat and
   north-up, and clears the popup and search pin), **rotate** left/right 15°, **3D/2D** tilt toggle, and a

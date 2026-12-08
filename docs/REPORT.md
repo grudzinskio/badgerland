@@ -2,8 +2,9 @@
 
 BadgerLand Map is a free Wisconsin land-ownership map for hunters. It shows every parcel in the state
 (3.57 million) with its owner's name, highlights DNR and other public land along with what the
-public may do there, and finds public land near any spot. It is built as microservices behind one
-API gateway and deployed on AWS. The [README](../README.md) covers installation and the API.
+public may do there, and finds public land near any spot. A machine-learning service identifies
+the animals in trail-camera photos. It is built as microservices behind one API gateway and
+deployed on AWS. The [README](../README.md) covers installation and the API.
 
 Contents: [Snapshots](#snapshots) · [Requirements](#how-it-meets-the-requirements) ·
 [Performance](#performance) · [Post mortem](#post-mortem) · [Feedback](#feedback-on-the-assignment)
@@ -81,10 +82,11 @@ requests and none failed.
 
 | Requirement | How |
 |---|---|
-| Services with multiple endpoints, consumed over REST | Four FastAPI services (gateway, auth, parcel, public-land) and the Martin tile server. The web map uses them only through the gateway's REST API. |
+| Services with multiple endpoints, consumed over REST | Five FastAPI services (gateway, auth, parcel, public-land, wildlife) and the Martin tile server. The web map uses them only through the gateway's REST API. |
 | Containerized, deployed on a cloud platform | Every component is a Docker container. On AWS, one EC2 instance runs the Compose stack behind Caddy with HTTPS. See [DEPLOY.md](DEPLOY.md). |
 | Access control | JWT sign-in. The gateway requires a valid token for all APIs and tiles, and the admin role for `/admin/*`. It also rate-limits per user, IP and account. |
 | Usage statistics via an admin endpoint | The gateway records every request per endpoint in Postgres, shared across replicas, and serves them at `GET /admin/stats` (admin only). |
+| Machine learning service (additional) | The wildlife service sends trail-camera photos to Amazon Rekognition, a cloud ML service, and returns the animals with their confidence and position. The server calls it through an IAM role, so no keys are stored, and daily and per-user limits cap the cost. |
 | Storage (additional) | PostGIS in a container: 3.57M parcels, DNR land and counties, about 2.5 GB. |
 | Testing and monitoring (additional) | pytest suites for every service, run in containers against throwaway databases. Locust load tests. The usage statistics serve as monitoring. |
 | Novel design and usefulness (additional) | A free, Wisconsin-specific alternative to paid hunting-map apps, built from public data. |
@@ -164,9 +166,10 @@ with 2 vCPU and 2 GB RAM.
 
 ### Not done (future work)
 
-- **Trail-camera photos and machine learning:** a camera service with uploads to S3 and a Kafka topic
-  of new photos. An ML worker would drop empty frames and tag species with MegaDetector and
-  SpeciesNet. This was the planned use of event streaming and ML.
+- **The full trail-camera pipeline:** today one photo at a time is identified by Amazon
+  Rekognition. The plan is bulk uploads to S3 and a Kafka topic of new photos, with an ML worker
+  that drops empty frames and tags species with MegaDetector and SpeciesNet, models trained for
+  camera-trap photos. Every photo would also be saved with its camera's location on the map.
 - **Kubernetes:** the services are stateless and already run as several workers, so they could move
   to Kubernetes, but a single small VM was the cheapest way to meet the cloud requirement.
 - **Scaling further:** a tile cache, a shared store for rate-limit counters so several gateways enforce

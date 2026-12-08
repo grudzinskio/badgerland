@@ -5,7 +5,7 @@ small EC2 instance. This is the cheapest setup that meets the project's "contain
 cloud platform" requirement; nothing here is tied to one account.
 
 ```
- browser ──HTTPS──▶ web (Caddy) ──▶ gateway ──▶ auth · parcel · public-land
+ browser ──HTTPS──▶ web (Caddy) ──▶ gateway ──▶ auth · parcel · public-land · wildlife ──▶ Amazon Rekognition
                     │  map app       │  JWT, rate limits, usage stats
                     │  Let's Encrypt └─▶ Martin (vector tiles)
                     └──────────────────────────────┬──────────────
@@ -32,6 +32,8 @@ us-east-1 on-demand prices; check current pricing before launching.
 | Public IPv4 address | $0.005/hour | ✓ | |
 | EBS gp3 disk, 30 GB | $0.08/GB-month = $2.40/month | ✓ | ✓ |
 | Data out to the internet | first 100 GB/month free, then $0.09/GB | ✓ | |
+| Amazon Rekognition (trail-cam photos) | $0.001 per photo; at most 300 a day (`PHOTO_DAILY_LIMIT`) | per photo | |
+| IAM role for the instance | free | | |
 | AWS Budgets alert | free | | |
 
 - Running all month: about $21.
@@ -55,6 +57,7 @@ matter:
 | Security group `badgerland-web` (default VPC) | Inbound TCP 80 and 443 from anywhere (IPv4 and IPv6), UDP 443 (HTTP/3), and TCP 22 from your own IP only (`/32`). |
 | EC2 instance, tag `Name=badgerland` | t3.small; Ubuntu 24.04 amd64 AMI from SSM parameter `/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id`; 30 GB gp3 root volume, deleted on termination; IMDSv2 required; CPU credits `standard`; public IP auto-assigned; user data `scripts/aws/user-data.sh` (installs Docker and adds 2 GB swap). |
 | AWS Budgets cost budget | $25/month, email alerts at 80% of actual and 100% of forecast spend. |
+| IAM role `badgerland-ec2` | Trusted entity: EC2. Permissions: `AmazonRekognitionReadOnlyAccess` (or an inline policy allowing only `rekognition:DetectLabels`). Attach it to the instance: EC2 → the instance → Actions → Security → Modify IAM role. The wildlife service gets temporary credentials from it, so no AWS keys are stored on the server. Containers reach the credentials because the instance's metadata hop limit is 2. |
 
 Use x86 (t3), not Graviton (t4g): the `postgis/postgis` image is published for amd64 only.
 
@@ -113,18 +116,19 @@ See [loadtest/README.md](../loadtest/README.md).
 
 ## 5. Tear down
 
-Terminate the instance (its disk goes with it), then delete the security group, the key pair
-and the budget. Check that no instances, volumes, Elastic IPs or snapshots are left. Billing
+Terminate the instance (its disk goes with it), then delete the security group, the key pair,
+the `badgerland-ec2` IAM role and the budget. Check that no instances, volumes, Elastic IPs or snapshots are left. Billing
 then stops entirely.
 
-## Adding services later (e.g. the trail-camera pipeline)
+## Adding services
 
-New services are more containers in the same compose files:
+New services are more containers in the same compose files; the wildlife service is an example:
 
-1. Add a camera API and an ML worker.
-2. Route them in the gateway, e.g. `/api/camera/*`. Access control, rate limits and usage stats
-   then cover them automatically.
-3. Store photos in S3, uploaded with presigned URLs so large files don't pass through the
-   gateway.
-4. If model inference needs more memory, stop the instance and change its type (e.g. t3.large),
+1. Add the service to `docker-compose.yml` (and `ports: !reset []` in `docker-compose.prod.yml`).
+2. Route it in the gateway (`/api/wildlife/*`). Access control, rate limits and usage stats then
+   cover it.
+3. If it calls other AWS services, add the permission to the instance's IAM role, not keys.
+4. Next steps for the trail-camera pipeline: store photos in S3, uploaded with presigned URLs so
+   large files don't pass through the gateway, and queue them for a worker (Kafka or SQS).
+5. If model inference needs more memory, stop the instance and change its type (e.g. t3.large),
    then start it again.

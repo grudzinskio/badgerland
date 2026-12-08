@@ -1,6 +1,6 @@
 """BadgerLand API gateway: the single entry point for the web app.
 
-- Routes /auth/*, /api/parcels/*, /api/public-land/* and /tiles/* to the services.
+- Routes /auth/*, /api/parcels/*, /api/public-land/*, /api/wildlife/* and /tiles/* to the services.
 - Requires a valid JWT (from the auth service) for the APIs and tiles.
 - Rate-limits per user, per IP and overall, so nobody can run up the server's load or bill.
 - Records usage statistics for every endpoint; admins read them at GET /admin/stats.
@@ -29,9 +29,10 @@ from .tokens import InvalidToken, TokenVerifier
 
 logging.basicConfig(level=logging.INFO)
 
-# Request bodies are small JSON today; refuse anything bigger. (A photo-upload route
-# would get its own, larger limit.)
+# Request bodies are small JSON; refuse anything bigger. Photo uploads to the wildlife
+# service get their own, larger limit (Rekognition takes up to 5 MB).
 MAX_BODY_BYTES = int(os.environ.get("MAX_BODY_BYTES", str(64 * 1024)))
+PHOTO_MAX_BYTES = int(os.environ.get("PHOTO_MAX_BYTES", str(5 * 1024 * 1024)))
 
 # Headers that describe one hop, not the message; never forwarded.
 HOP_BY_HOP = {
@@ -45,6 +46,7 @@ def upstreams() -> dict[str, str]:
         "auth": os.environ.get("AUTH_URL", "http://auth:8000").rstrip("/"),
         "parcel": os.environ.get("PARCEL_URL", "http://parcel:8000").rstrip("/"),
         "public-land": os.environ.get("PUBLIC_LAND_URL", "http://public-land:8000").rstrip("/"),
+        "wildlife": os.environ.get("WILDLIFE_URL", "http://wildlife:8000").rstrip("/"),
         "tiles": os.environ.get("TILES_URL", "http://martin:3000").rstrip("/"),
     }
 
@@ -160,7 +162,12 @@ def create_app(transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     # ---- proxying ---------------------------------------------------------------------
 
     async def proxy(
-        request: Request, upstream: str, path: str, user: dict[str, Any] | None, forward_authorization: bool = False
+        request: Request,
+        upstream: str,
+        path: str,
+        user: dict[str, Any] | None,
+        forward_authorization: bool = False,
+        max_body: int = MAX_BODY_BYTES,
     ) -> Response:
         headers = {
             k: v
@@ -176,13 +183,16 @@ def create_app(transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
         if user:
             headers.update({"x-user-id": user["sub"], "x-user-email": user.get("email", ""), "x-user-role": user.get("role", "")})
 
-        if int(request.headers.get("content-length") or 0) > MAX_BODY_BYTES:
+        if int(request.headers.get("content-length") or 0) > max_body:
+            raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Request body too large")
+        body = await request.body()
+        if len(body) > max_body:  # sent without a Content-Length
             raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Request body too large")
         url = f"{targets[upstream]}{path}"
         if request.url.query:
             url += f"?{request.url.query}"
         http: httpx.AsyncClient = request.app.state.http
-        upstream_request = http.build_request(request.method, url, headers=headers, content=await request.body())
+        upstream_request = http.build_request(request.method, url, headers=headers, content=body)
         try:
             res = await http.send(upstream_request, stream=True)
             try:
@@ -229,6 +239,12 @@ def create_app(transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
     async def public_land_routes(request: Request, path: str, user: Claims):
         limit(request, ("api", user["sub"]), ("global", "all"))
         return await proxy(request, "public-land", f"/{path}", user)
+
+    @app.api_route("/api/wildlife/{path:path}", methods=methods, tags=["wildlife"], include_in_schema=False)
+    async def wildlife_routes(request: Request, path: str, user: Claims):
+        # Each photo is a paid Rekognition call, so photos have their own, tighter limits.
+        limit(request, ("photos", user["sub"]), ("photos-global", "all"))
+        return await proxy(request, "wildlife", f"/{path}", user, max_body=PHOTO_MAX_BYTES)
 
     @app.get("/tiles/{path:path}", tags=["tiles"], include_in_schema=False)
     async def tile_routes(request: Request, path: str, user: Claims):

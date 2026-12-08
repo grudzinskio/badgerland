@@ -1,0 +1,7 @@
+fastapi==0.165.0
+uvicorn==0.54.0
+boto3==1.44.20
+
+# Tests (kept in the same image so `docker compose run --rm wildlife pytest` works)
+pytest==9.2.0
+httpx==0.28.1

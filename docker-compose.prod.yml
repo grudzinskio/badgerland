@@ -74,6 +74,9 @@ services:
       DB_POOL_MAX: "6"
     ports: !reset []
 
+  wildlife:
+    ports: !reset []           # one worker: the daily photo limit is counted per process
+
 volumes:
   caddy_data:
   caddy_config:

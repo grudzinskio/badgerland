@@ -29,6 +29,7 @@ TEMPLATES: list[tuple[re.Pattern, str | None]] = [
         (r"^/api/public-land/properties/(search|nearby)$", None),
         (r"^/api/public-land/properties/\d+$", "/api/public-land/properties/{id}"),
         (r"^/api/public-land/land/at$", None),
+        (r"^/api/wildlife/identify$", None),
     ]
 ]
 # Tile source names come from the client, so they're only kept when the source exists.
@@ -49,7 +50,7 @@ def endpoint_for(path: str, status: int) -> str:
     # Anything else is bucketed by prefix: /api/parcels/*, /tiles/*, /*.
     parts = [p for p in path.split("/") if p]
     if parts[:1] == ["api"] and len(parts) >= 2:
-        return f"/api/{parts[1]}/*" if parts[1] in ("parcels", "public-land") else "/api/*"
+        return f"/api/{parts[1]}/*" if parts[1] in ("parcels", "public-land", "wildlife") else "/api/*"
     if parts[:1] in (["tiles"], ["auth"], ["admin"]):
         return f"/{parts[0]}/*"
     return "/*"

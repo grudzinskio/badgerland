@@ -1,12 +1,13 @@
 # BadgerLand Map
 
 A Wisconsin land-ownership map for hunters: every parcel and owner in the state on one map, with
-DNR, county forest and federal public land highlighted, owner names on the parcels, and search for
-owners, addresses and public land near you.
+DNR, county forest and federal public land highlighted, owner names on the parcels, search for
+owners, addresses and public land near you, and animal identification in trail-camera photos.
 
 It is a set of microservices. A PostGIS database holds the statewide parcel data (3.57M parcels),
 DNR managed lands and county boundaries. [Martin](https://maplibre.org/martin/) serves them as vector
-tiles. FastAPI services handle accounts, owner search and public land. A MapLibre web map uses all of
+tiles. FastAPI services handle accounts, owner search, public land and trail-camera photos (a
+machine-learning service backed by Amazon Rekognition). A MapLibre web map uses all of
 it through one API gateway that enforces JWT access control, rate-limits callers and records
 per-endpoint usage statistics. Everything runs in Docker, locally or on AWS
 ([docs/DEPLOY.md](docs/DEPLOY.md)).
@@ -16,6 +17,7 @@ per-endpoint usage statistics. Everything runs in Docker, locally or on AWS
  web map ──────► │ gateway :8080 ──► auth          accounts, JWTs (RS256)          │
  (Vite :5173)    │  JWT check   ──► parcel        owner/address search            │
                  │  usage stats ──► public-land   DNR properties, land nearby     │
+                 │              ──► wildlife      animals in trail-cam photos ────┼──► Amazon Rekognition
                  │              ──► martin        vector tiles                    │
                  │                      └──────────► PostGIS ◄──────────┘          │
                  └─────────────────────────────────────────────────────────────────┘
@@ -27,6 +29,7 @@ per-endpoint usage statistics. Everything runs in Docker, locally or on AWS
 | Auth service | `services/auth` | [README](services/auth/README.md) |
 | Parcel service | `services/parcel` | [README](services/parcel/README.md) |
 | Public-land service | `services/public-land` | [README](services/public-land/README.md) |
+| Wildlife (ML) service | `services/wildlife` | [README](services/wildlife/README.md) |
 | Tile server | `martin/` (config) | [Martin](https://maplibre.org/martin/) |
 | Web map | `frontend/` | [Using the map](docs/USING-THE-MAP.md) |
 
@@ -99,6 +102,7 @@ interactive docs at `/docs` on its debug port ([docs/DEVELOPMENT.md](docs/DEVELO
 | `GET /api/public-land/properties/nearby?lon=&lat=&radius_km=&activity=` | signed in | Public land near a point, nearest first |
 | `GET /api/public-land/properties/{id}` | signed in | One property: acres by ownership type and activity |
 | `GET /api/public-land/land/at?lon=&lat=` | signed in | DNR land at a point and what the public may do there |
+| `POST /api/wildlife/identify` (body: JPEG/PNG photo) | signed in | Animals in a trail-camera photo, with confidence and boxes (Amazon Rekognition) |
 | `GET /tiles/{source}/{z}/{x}/{y}` | signed in | Vector tiles (`parcels`, `dnr_public_land`, `counties`, …) |
 | `GET /admin/stats`, `DELETE /admin/stats` | admin | Usage statistics per endpoint; reset them |
 | `GET /auth/users`, `PATCH /auth/users/{id}` | admin | List accounts; change a role |
@@ -135,6 +139,18 @@ curl -s "$API/api/public-land/properties/nearby?lon=-89.41&lat=45.64&radius_km=2
 # 5. Find a landowner to ask permission: search by owner name in one county
 curl -s "$API/api/parcels/search?q=smith&county=vilas&limit=5" -H "Authorization: Bearer $TOKEN"
 ```
+
+### Use case: "What walked past my trail camera?"
+
+```bash
+curl -s -X POST "$API/api/wildlife/identify" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: image/jpeg' --data-binary @IMG_0042.JPG
+#    -> {"animals": [{"name": "Deer", "confidence": 98.6, "count": 1, "boxes": [{"left": 0.21, ...}]}],
+#        "labels": [...], "photos_left_today": 299}
+```
+
+This needs AWS credentials where the service runs: on the AWS deployment, the instance's IAM role
+([docs/DEPLOY.md](docs/DEPLOY.md)). Without them it answers 503.
 
 ### Use case: usage statistics (admin)
 
