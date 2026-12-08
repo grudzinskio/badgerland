@@ -21,7 +21,7 @@ import { ViewControl } from './view-control';
 import type { ParcelResult } from './parcel-api';
 import { propertyOutline, type MultiPolygon, type PropertySummary } from './public-land-api';
 import { setupNearby } from './nearby';
-import { setupWildlife } from './wildlife';
+import { isPlacingCamera, setupCameras } from './cameras';
 import { ensureSignedIn } from './login';
 import { API_URL, apiFetch, getSession, signOut } from './session';
 import { setupAdminStats } from './admin-stats';
@@ -551,7 +551,9 @@ function showPopupAt(lngLat: LngLatLike, preferParcelId?: number): void {
   popup.setLngLat(lngLat).setDOMContent(root).addTo(map);
 }
 
-map.on('click', (e) => showPopupAt(e.lngLat));
+map.on('click', (e) => {
+  if (!isPlacingCamera()) showPopupAt(e.lngLat);
+});
 
 /** Zoom to a parcel from owner search, highlight it and open its popup. */
 function goToParcel(p: ParcelResult): void {
@@ -636,9 +638,11 @@ setupNearby(
   goToProperty,
 );
 
-setupWildlife(
-  document.getElementById('photo-input') as HTMLInputElement,
-  document.getElementById('photo-result') as HTMLElement,
+setupCameras(
+  map,
+  document.getElementById('camera-add') as HTMLButtonElement,
+  document.getElementById('camera-hint') as HTMLElement,
+  document.getElementById('camera-list') as HTMLUListElement,
 );
 
 void setupCountyMenu(map, document.getElementById('county-select') as HTMLSelectElement);

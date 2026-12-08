@@ -12,6 +12,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
@@ -33,6 +34,9 @@ logging.basicConfig(level=logging.INFO)
 # service get their own, larger limit (Rekognition takes up to 5 MB).
 MAX_BODY_BYTES = int(os.environ.get("MAX_BODY_BYTES", str(64 * 1024)))
 PHOTO_MAX_BYTES = int(os.environ.get("PHOTO_MAX_BYTES", str(5 * 1024 * 1024)))
+
+# Wildlife routes that take a photo; each one is a paid Rekognition call.
+PHOTO_UPLOAD = re.compile(r"^(identify|cameras/\d+/photos)$")
 
 # Headers that describe one hop, not the message; never forwarded.
 HOP_BY_HOP = {
@@ -242,9 +246,13 @@ def create_app(transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
 
     @app.api_route("/api/wildlife/{path:path}", methods=methods, tags=["wildlife"], include_in_schema=False)
     async def wildlife_routes(request: Request, path: str, user: Claims):
-        # Each photo is a paid Rekognition call, so photos have their own, tighter limits.
-        limit(request, ("photos", user["sub"]), ("photos-global", "all"))
-        return await proxy(request, "wildlife", f"/{path}", user, max_body=PHOTO_MAX_BYTES)
+        # Each photo is a paid Rekognition call, so uploads have their own, tighter limits;
+        # the cameras and saved photos are ordinary API calls.
+        if request.method == "POST" and PHOTO_UPLOAD.match(path):
+            limit(request, ("photos", user["sub"]), ("photos-global", "all"))
+            return await proxy(request, "wildlife", f"/{path}", user, max_body=PHOTO_MAX_BYTES)
+        limit(request, ("api", user["sub"]), ("global", "all"))
+        return await proxy(request, "wildlife", f"/{path}", user)
 
     @app.get("/tiles/{path:path}", tags=["tiles"], include_in_schema=False)
     async def tile_routes(request: Request, path: str, user: Claims):

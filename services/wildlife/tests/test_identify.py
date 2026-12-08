@@ -1,54 +1,10 @@
-"""Tests with a fake Rekognition client: no AWS calls, no cost."""
+"""POST /identify: one photo, nothing saved."""
 
 import pytest
 from botocore.exceptions import ClientError, NoCredentialsError
-from fastapi.testclient import TestClient
 
-from app.main import DailyQuota, app
-
-JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 100
-PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 100
-
-DEER_PHOTO = {
-    "Labels": [
-        {"Name": "Plant", "Confidence": 99.1, "Instances": [], "Parents": [], "Categories": [{"Name": "Plants and Flowers"}]},
-        {
-            "Name": "Deer", "Confidence": 97.43, "Parents": [{"Name": "Animal"}, {"Name": "Mammal"}, {"Name": "Wildlife"}],
-            "Categories": [{"Name": "Animals and Pets"}],
-            "Instances": [
-                {"BoundingBox": {"Left": 0.1, "Top": 0.2, "Width": 0.3, "Height": 0.4}, "Confidence": 97},
-                {"BoundingBox": {"Left": 0.6, "Top": 0.25, "Width": 0.2, "Height": 0.3}, "Confidence": 91},
-            ],
-        },
-        {"Name": "Animal", "Confidence": 97.43, "Instances": [], "Parents": [], "Categories": [{"Name": "Animals and Pets"}]},
-        {"Name": "Mammal", "Confidence": 97.43, "Instances": [], "Parents": [{"Name": "Animal"}], "Categories": [{"Name": "Animals and Pets"}]},
-        {"Name": "Woodland", "Confidence": 80.0, "Instances": [], "Parents": [{"Name": "Outdoors"}], "Categories": [{"Name": "Nature and Outdoors"}]},
-    ]
-}
-
-
-class FakeRekognition:
-    def __init__(self, response=None, error=None):
-        self.response, self.error, self.calls = response or {"Labels": []}, error, []
-
-    def detect_labels(self, **kwargs):
-        self.calls.append(kwargs)
-        if self.error:
-            raise self.error
-        return self.response
-
-
-@pytest.fixture
-def client():
-    app.state.quota = DailyQuota(5)
-    with TestClient(app) as c:
-        yield c
-    app.state.rekognition = None
-
-
-def use(fake: FakeRekognition) -> FakeRekognition:
-    app.state.rekognition = fake
-    return fake
+from app.main import app
+from tests.fakes import DEER_PHOTO, JPEG, PNG, FakeRekognition, use
 
 
 def test_health(client):
@@ -120,7 +76,7 @@ def test_missing_credentials_are_looked_up_again(client, monkeypatch):
     use(FakeRekognition(error=NoCredentialsError()))
     assert client.post("/identify", content=JPEG).status_code == 503
     assert app.state.rekognition is None  # the next photo builds a new client
-    monkeypatch.setattr("app.main.rekognition_client", lambda: FakeRekognition(DEER_PHOTO))
+    monkeypatch.setattr("app.recognize.rekognition_client", lambda: FakeRekognition(DEER_PHOTO))
     assert client.post("/identify", content=JPEG).status_code == 200
 
 

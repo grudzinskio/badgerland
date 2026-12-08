@@ -29,7 +29,11 @@ TEMPLATES: list[tuple[re.Pattern, str | None]] = [
         (r"^/api/public-land/properties/(search|nearby)$", None),
         (r"^/api/public-land/properties/\d+$", "/api/public-land/properties/{id}"),
         (r"^/api/public-land/land/at$", None),
-        (r"^/api/wildlife/identify$", None),
+        (r"^/api/wildlife/(identify|cameras)$", None),
+        (r"^/api/wildlife/cameras/\d+$", "/api/wildlife/cameras/{id}"),
+        (r"^/api/wildlife/cameras/\d+/photos$", "/api/wildlife/cameras/{id}/photos"),
+        (r"^/api/wildlife/photos/\d+$", "/api/wildlife/photos/{id}"),
+        (r"^/api/wildlife/photos/\d+/image$", "/api/wildlife/photos/{id}/image"),
     ]
 ]
 # Tile source names come from the client, so they're only kept when the source exists.

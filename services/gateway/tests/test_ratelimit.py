@@ -82,3 +82,15 @@ def test_rate_limited_requests_are_counted(client, real_limits, fake_auth, admin
 def test_oversized_body_is_refused(client):
     r = client.post("/auth/register", content=json.dumps({"email": "x" * 70_000}), headers={"Content-Type": "application/json"})
     assert r.status_code == 413
+
+
+def test_only_photo_uploads_use_the_photo_limit(client, real_limits, fake_auth):
+    carol = {"Authorization": f"Bearer {fake_auth.token(sub='carol')}"}
+    burst = int(real_limits.rules["photos"].burst)
+    for _ in range(burst):
+        assert client.post("/api/wildlife/cameras/1/photos", content=b"j", headers=carol).status_code == 200
+    assert client.post("/api/wildlife/cameras/1/photos", content=b"j", headers=carol).status_code == 429
+    assert client.post("/api/wildlife/identify", content=b"j", headers=carol).status_code == 429  # same budget
+    # Browsing cameras and saved photos is an ordinary API call.
+    assert client.get("/api/wildlife/cameras", headers=carol).status_code == 200
+    assert client.get("/api/wildlife/photos/3/image", headers=carol).status_code == 200

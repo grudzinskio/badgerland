@@ -23,7 +23,7 @@ docker compose run --rm gateway pytest       # tests
 | `/auth/*` | auth service `/auth/*` | public (the auth service checks tokens itself for `/auth/me` and its admin endpoints) |
 | `/api/parcels/*` | parcel service `/parcels/*` | signed in |
 | `/api/public-land/*` | public-land service `/*` | signed in |
-| `/api/wildlife/*` | wildlife service `/*` (photo bodies up to `PHOTO_MAX_BYTES`) | signed in |
+| `/api/wildlife/*` | wildlife service `/*` (photo uploads up to `PHOTO_MAX_BYTES`) | signed in |
 | `/tiles/*` | Martin `/*` (vector tiles, TileJSON) | signed in |
 | `GET /admin/stats` | the gateway | admin |
 | `DELETE /admin/stats` | the gateway: clears the statistics (e.g. before a load test) | admin |
@@ -49,14 +49,14 @@ Token buckets in memory (`app/ratelimit.py`). A request over a limit gets **429*
 | Limit | Applies to | Keyed by | Sustained | Burst |
 |-------|-----------|----------|-----------|-------|
 | `tiles` | `/tiles/*` | user | 1200/min | 400 |
-| `api` | `/api/*` (except wildlife), `/admin/*` | user | 120/min | 40 |
-| `global` | `/api/*` (except wildlife) and `/tiles/*` together | everyone | 6000/min | 2000 |
+| `api` | `/api/*` (except photo uploads), `/admin/*` | user | 120/min | 40 |
+| `global` | `/api/*` (except photo uploads) and `/tiles/*` together | everyone | 6000/min | 2000 |
 | `login-ip` | `POST /auth/login` | client IP | 30/min | 30 |
 | `login-account` | `POST /auth/login` | the email/username tried | 5/min | 5 |
 | `register-ip` | `POST /auth/register` | client IP | 20/hour | 20 |
 | `auth-other` | other `/auth/*` | client IP | 120/min | 60 |
-| `photos` | `/api/wildlife/*` (each photo is a paid Rekognition call) | user | 6/min | 10 |
-| `photos-global` | `/api/wildlife/*` | everyone | 30/min | 30 |
+| `photos` | photo uploads: `POST /api/wildlife/identify` and `/api/wildlife/cameras/{id}/photos` (each a paid Rekognition call) | user | 6/min | 10 |
+| `photos-global` | photo uploads | everyone | 30/min | 30 |
 
 The per-user limits are well above what the map needs (a screen of map is about 60 tiles), and
 the per-account login limit stops password guessing. Request bodies over `MAX_BODY_BYTES`

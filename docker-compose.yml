@@ -116,16 +116,22 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Trail-camera photos: which animals are in them, via Amazon Rekognition
-  # (services/wildlife). Needs AWS credentials: on EC2 the instance's IAM role.
-  # Docs at http://localhost:8004/docs.
+  # Trail cameras on the map and the animals in their photos, identified by Amazon
+  # Rekognition (services/wildlife). Needs AWS credentials for Rekognition: on EC2,
+  # the instance's IAM role. Docs at http://localhost:8004/docs.
   wildlife:
     build: ./services/wildlife
     environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgis:5432/${POSTGRES_DB}
       AWS_REGION: ${AWS_REGION:-us-east-1}
       PHOTO_DAILY_LIMIT: ${PHOTO_DAILY_LIMIT:-300}
     ports:
       - "127.0.0.1:${WILDLIFE_PORT:-8004}:8000"
+    volumes:
+      - ./db/init:/app/db-init:ro
+    depends_on:
+      postgis:
+        condition: service_healthy
     restart: unless-stopped
 
   # GDAL tools for the data-loading scripts. Not started by `docker compose up`;

@@ -1,216 +1,301 @@
-"""Wildlife service: what animals are in a trail-camera photo.
+"""BadgerLand wildlife service: trail cameras on the map, and the animals in their photos.
 
-POST a JPEG or PNG to /identify; the service asks Amazon Rekognition (a pretrained
-image-recognition model run by AWS) for the labels it sees, picks out the animals,
-and returns them with their confidence and where they are in the photo.
+- Users place cameras on the map and upload photos to them. Each photo goes to Amazon
+  Rekognition (see recognize.py); the photo and the animals found are saved with the camera.
+- POST /identify does the same for a single photo without saving anything.
+- Every camera belongs to one user (the gateway's X-User-Id), and users see only their own.
 
-AWS credentials come from the usual boto3 chain. On the EC2 deployment that is the
-instance's IAM role, which only allows rekognition:DetectLabels; no keys are stored.
-Each photo costs about $0.001, so PHOTO_DAILY_LIMIT caps the photos per day.
+Run locally with `docker compose up -d wildlife`; API docs at http://localhost:8004/docs.
 """
 
-import asyncio
 import os
-from datetime import date
-from typing import Any
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Annotated
 
-import boto3
-from botocore.exceptions import BotoCoreError, ClientError, NoCredentialsError, NoRegionError
-from fastapi import FastAPI, HTTPException, Request, status
-from pydantic import BaseModel
+from fastapi import FastAPI, Header, HTTPException, Request, Response, status
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from psycopg_pool import AsyncConnectionPool
+from pydantic import BaseModel, Field
 
-MAX_BYTES = 5 * 1024 * 1024  # Rekognition's limit for an image sent in the request
-MIN_CONFIDENCE = float(os.environ.get("MIN_CONFIDENCE", "60"))
-DAILY_LIMIT = int(os.environ.get("PHOTO_DAILY_LIMIT", "300"))
+from . import recognize
+from .recognize import Animal, DailyQuota, Identification, Label
 
-# Rekognition tags each label with categories and parent labels; these mark animals.
-ANIMAL_CATEGORIES = {"Animals and Pets"}
-ANIMAL_PARENTS = {"Animal", "Mammal", "Bird", "Wildlife", "Reptile", "Amphibian", "Fish", "Insect"}
-# Labels too generic to be worth listing as "the animal".
-GENERIC = {"Animal", "Mammal", "Wildlife", "Vertebrate"}
-# Parts of an animal: kept as labels, not listed as animals.
-PARTS = {"Antler", "Horn", "Fur", "Feather", "Beak", "Paw", "Claw", "Tusk", "Wing", "Tail", "Hoof"}
+SCHEMA_SQL = Path(os.environ.get("DB_INIT_DIR", "/app/db-init")) / "09_wildlife.sql"
+MAX_CAMERAS = int(os.environ.get("MAX_CAMERAS_PER_USER", "50"))
+MAX_PHOTOS = int(os.environ.get("MAX_PHOTOS_PER_USER", "300"))
 
 
-class Box(BaseModel):
-    left: float    # fractions of the photo's width/height, from the top-left corner
-    top: float
-    width: float
-    height: float
-
-
-class Animal(BaseModel):
-    name: str
-    confidence: float
-    count: int           # how many were outlined (0 when Rekognition only knows it's there)
-    boxes: list[Box]
-
-
-class Label(BaseModel):
-    name: str
-    confidence: float
-
-
-class Identification(BaseModel):
-    animals: list[Animal]       # most confident first; empty if no animal was seen
-    labels: list[Label]         # everything Rekognition saw: scene, objects, animals
-    photos_left_today: int
-
-
-def sniff(image: bytes) -> str | None:
-    if image.startswith(b"\xff\xd8\xff"):
-        return "jpeg"
-    if image.startswith(b"\x89PNG\r\n\x1a\n"):
-        return "png"
-    return None
-
-
-def is_animal(label: dict[str, Any]) -> bool:
-    categories = {c.get("Name") for c in label.get("Categories", [])}
-    parents = {p.get("Name") for p in label.get("Parents", [])}
-    return bool(categories & ANIMAL_CATEGORIES or parents & ANIMAL_PARENTS or label.get("Name") in ANIMAL_PARENTS)
-
-
-def overlap(a: Box, b: Box) -> float:
-    """Intersection over union of two boxes: 1 for the same box, 0 for disjoint ones."""
-    w = max(0.0, min(a.left + a.width, b.left + b.width) - max(a.left, b.left))
-    h = max(0.0, min(a.top + a.height, b.top + b.height) - max(a.top, b.top))
-    inter = w * h
-    union = a.width * a.height + b.width * b.height - inter
-    return inter / union if union > 0 else 0.0
-
-
-def summarize(response: dict[str, Any], photos_left: int) -> Identification:
-    labels = sorted(response.get("Labels", []), key=lambda l: -l.get("Confidence", 0))
-    animals = []
-    for label in labels:
-        if not is_animal(label) or label["Name"] in GENERIC or label["Name"] in PARTS:
-            continue
-        boxes = [
-            Box(
-                left=i["BoundingBox"]["Left"], top=i["BoundingBox"]["Top"],
-                width=i["BoundingBox"]["Width"], height=i["BoundingBox"]["Height"],
-            )
-            for i in label.get("Instances", [])
-            if "BoundingBox" in i
-        ]
-        animals.append(Animal(name=label["Name"], confidence=round(label["Confidence"], 1), count=len(boxes), boxes=boxes))
-    # Rekognition often outlines an animal under a less likely label ("Antelope") and gives
-    # the most likely one ("Deer") no outline. Move those outlines to the most likely animal,
-    # so the photo is labelled with the best guess.
-    if animals and not animals[0].boxes:
-        moved: list[Box] = []
-        for other in animals[1:]:
-            for box in other.boxes:
-                if all(overlap(box, m) < 0.5 for m in moved):
-                    moved.append(box)
-        animals[0].boxes, animals[0].count = moved, len(moved)
-    if animals:
-        for other in animals[1:]:
-            other.boxes = [b for b in other.boxes if all(overlap(b, t) < 0.5 for t in animals[0].boxes)]
-            other.count = len(other.boxes)
-    # A photo with only generic labels ("Animal", "Mammal") still has an animal in it.
-    if not animals:
-        for label in labels:
-            if label["Name"] in GENERIC:
-                animals.append(Animal(name=label["Name"], confidence=round(label["Confidence"], 1), count=0, boxes=[]))
-                break
-    return Identification(
-        animals=animals,
-        labels=[Label(name=l["Name"], confidence=round(l["Confidence"], 1)) for l in labels],
-        photos_left_today=photos_left,
-    )
-
-
-class DailyQuota:
-    """Photos per UTC day, counted in this process (one worker in production)."""
-
-    def __init__(self, limit: int) -> None:
-        self.limit, self.day, self.used = limit, date.today(), 0
-
-    def take(self) -> int:
-        """Use one photo; returns how many are left today. Raises 429 when none are."""
-        today = date.today()
-        if today != self.day:
-            self.day, self.used = today, 0
-        if self.used >= self.limit:
-            raise HTTPException(
-                status.HTTP_429_TOO_MANY_REQUESTS,
-                "Today's photo limit is used up; try again tomorrow",
-            )
-        self.used += 1
-        return self.limit - self.used
-
-    def give_back(self) -> None:
-        self.used = max(0, self.used - 1)
-
-
-def rekognition_client():
-    region = os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION") or "us-east-1"
-    return boto3.client("rekognition", region_name=region)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.pool = None
+    if url := os.environ.get("DATABASE_URL"):
+        pool = AsyncConnectionPool(
+            conninfo=url,
+            min_size=1,
+            max_size=int(os.environ.get("DB_POOL_MAX", "4")),
+            kwargs={"row_factory": dict_row, "autocommit": True},
+            open=False,
+        )
+        await pool.open(wait=True, timeout=30)
+        if SCHEMA_SQL.exists():  # creates the tables in a database made before this service
+            async with pool.connection() as conn, conn.transaction():
+                await conn.execute("SELECT pg_advisory_xact_lock(hashtext('badgerland-wildlife-schema'))")
+                await conn.execute(SCHEMA_SQL.read_text(encoding="utf-8"))
+        app.state.pool = pool
+    try:
+        yield
+    finally:
+        if app.state.pool is not None:
+            await app.state.pool.close()
 
 
 app = FastAPI(
     title="BadgerLand wildlife service",
-    version="0.1.0",
-    description="Identifies animals in trail-camera photos with Amazon Rekognition.",
+    version="0.2.0",
+    description="Trail cameras on the map; animals in their photos identified by Amazon Rekognition.",
+    lifespan=lifespan,
 )
 app.state.rekognition = None  # created on first use; tests put a fake here
-app.state.quota = DailyQuota(DAILY_LIMIT)
+app.state.quota = DailyQuota(recognize.DAILY_LIMIT)
 
+PHOTO_BODY = {
+    "requestBody": {
+        "required": True,
+        "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}},
+                    "image/png": {"schema": {"type": "string", "format": "binary"}}},
+    }
+}
+
+UserId = Annotated[int | None, Header(alias="x-user-id", include_in_schema=False)]
+
+
+def user_id(value: int | None) -> int:
+    """The signed-in user, as set by the gateway. Requests that skip the gateway have none."""
+    if value is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Sign in through the gateway")
+    return value
+
+
+def pool(request: Request) -> AsyncConnectionPool:
+    if request.app.state.pool is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Cameras need a database (DATABASE_URL)")
+    return request.app.state.pool
+
+
+# ---- models ---------------------------------------------------------------------------
+
+class CameraIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    lon: float = Field(ge=-180, le=180)
+    lat: float = Field(ge=-90, le=90)
+
+
+class CameraPatch(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    lon: float | None = Field(default=None, ge=-180, le=180)
+    lat: float | None = Field(default=None, ge=-90, le=90)
+
+
+class Camera(BaseModel):
+    id: int
+    name: str
+    lon: float
+    lat: float
+    created_at: datetime
+    photo_count: int
+    last_photo_at: datetime | None
+    last_animal: str | None      # most likely animal in the newest photo that had one
+
+
+class Photo(BaseModel):
+    id: int
+    camera_id: int
+    uploaded_at: datetime
+    animals: list[Animal]
+    labels: list[Label]
+
+
+class PhotoUploaded(Photo):
+    photos_left_today: int
+
+
+CAMERA_COLUMNS = """
+    c.id, c.name, ST_X(c.geom) AS lon, ST_Y(c.geom) AS lat, c.created_at,
+    (SELECT count(*) FROM wildlife.photos p WHERE p.camera_id = c.id) AS photo_count,
+    (SELECT max(p.uploaded_at) FROM wildlife.photos p WHERE p.camera_id = c.id) AS last_photo_at,
+    (SELECT p.result -> 'animals' -> 0 ->> 'name' FROM wildlife.photos p
+      WHERE p.camera_id = c.id AND jsonb_array_length(p.result -> 'animals') > 0
+      ORDER BY p.uploaded_at DESC LIMIT 1) AS last_animal
+"""
+
+
+def photo_from(row: dict) -> Photo:
+    return Photo(
+        id=row["id"], camera_id=row["camera_id"], uploaded_at=row["uploaded_at"],
+        animals=row["result"]["animals"], labels=row["result"]["labels"],
+    )
+
+
+async def own_camera(request: Request, uid: int, camera_id: int) -> Camera:
+    async with pool(request).connection() as conn:
+        cur = await conn.execute(
+            f"SELECT {CAMERA_COLUMNS} FROM wildlife.cameras c WHERE c.id = %s AND c.user_id = %s", (camera_id, uid)
+        )
+        row = await cur.fetchone()
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such camera")
+    return Camera(**row)
+
+
+# ---- endpoints ------------------------------------------------------------------------
 
 @app.get("/health", tags=["ops"])
-async def health():
+async def health(request: Request):
+    if request.app.state.pool is not None:
+        try:
+            async with request.app.state.pool.connection(timeout=2) as conn:
+                await conn.execute("SELECT 1")
+        except Exception:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "database unavailable")
     return {"status": "ok"}
 
 
-@app.post(
-    "/identify",
-    response_model=Identification,
-    tags=["photos"],
-    openapi_extra={
-        "requestBody": {
-            "required": True,
-            "content": {"image/jpeg": {"schema": {"type": "string", "format": "binary"}},
-                        "image/png": {"schema": {"type": "string", "format": "binary"}}},
-        }
-    },
-)
+@app.post("/identify", response_model=Identification, tags=["photos"], openapi_extra=PHOTO_BODY)
 async def identify(request: Request) -> Identification:
-    """Send the photo itself as the request body (JPEG or PNG, at most 5 MB)."""
+    """The animals in one photo, without saving it. The body is the photo itself
+    (JPEG or PNG, at most 5 MB)."""
     image = await request.body()
-    if not image:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Send a JPEG or PNG photo as the request body")
-    if len(image) > MAX_BYTES:
-        raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, "Photo is larger than 5 MB")
-    if sniff(image) is None:
-        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "Only JPEG and PNG photos are supported")
+    recognize.check_photo(image)
+    return await recognize.identify(request.app.state, image)
 
-    quota: DailyQuota = request.app.state.quota
-    left = quota.take()
-    if request.app.state.rekognition is None:
-        request.app.state.rekognition = rekognition_client()
-    client = request.app.state.rekognition
-    try:
-        response = await asyncio.to_thread(
-            client.detect_labels, Image={"Bytes": image}, MaxLabels=25, MinConfidence=MIN_CONFIDENCE
+
+@app.get("/cameras", response_model=list[Camera], tags=["cameras"])
+async def list_cameras(request: Request, x_user_id: UserId = None):
+    """Your cameras, oldest first, with their photo count and the last animal seen."""
+    uid = user_id(x_user_id)
+    async with pool(request).connection() as conn:
+        cur = await conn.execute(
+            f"SELECT {CAMERA_COLUMNS} FROM wildlife.cameras c WHERE c.user_id = %s ORDER BY c.id", (uid,)
         )
-    except (NoCredentialsError, NoRegionError):
-        quota.give_back()
-        request.app.state.rekognition = None  # look for credentials again next time (e.g. a role attached later)
-        raise HTTPException(
-            status.HTTP_503_SERVICE_UNAVAILABLE,
-            "Photo identification isn't set up on this server (no AWS credentials)",
+        return [Camera(**r) for r in await cur.fetchall()]
+
+
+@app.post("/cameras", response_model=Camera, status_code=status.HTTP_201_CREATED, tags=["cameras"])
+async def create_camera(request: Request, body: CameraIn, x_user_id: UserId = None):
+    """Place a camera on the map."""
+    uid = user_id(x_user_id)
+    async with pool(request).connection() as conn:
+        cur = await conn.execute("SELECT count(*) AS n FROM wildlife.cameras WHERE user_id = %s", (uid,))
+        if (await cur.fetchone())["n"] >= MAX_CAMERAS:
+            raise HTTPException(status.HTTP_409_CONFLICT, f"You can have at most {MAX_CAMERAS} cameras")
+        cur = await conn.execute(
+            """INSERT INTO wildlife.cameras (user_id, name, geom)
+               VALUES (%s, %s, ST_SetSRID(ST_MakePoint(%s, %s), 4326)) RETURNING id""",
+            (uid, body.name.strip(), body.lon, body.lat),
         )
-    except ClientError as exc:
-        quota.give_back()
-        code = exc.response.get("Error", {}).get("Code", "")
-        if code in ("InvalidImageFormatException", "ImageTooLargeException", "InvalidParameterException"):
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Rekognition couldn't read this photo")
-        if code in ("AccessDeniedException", "UnrecognizedClientException"):
-            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "This server isn't allowed to use Rekognition")
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Rekognition failed; try again")
-    except BotoCoreError:
-        quota.give_back()
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Couldn't reach Rekognition; try again")
-    return summarize(response, left)
+        camera_id = (await cur.fetchone())["id"]
+    return await own_camera(request, uid, camera_id)
+
+
+@app.patch("/cameras/{camera_id}", response_model=Camera, tags=["cameras"])
+async def update_camera(request: Request, camera_id: int, body: CameraPatch, x_user_id: UserId = None):
+    """Rename or move a camera (send lon and lat together)."""
+    uid = user_id(x_user_id)
+    if (body.lon is None) != (body.lat is None):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Send lon and lat together")
+    await own_camera(request, uid, camera_id)
+    async with pool(request).connection() as conn:
+        if body.name is not None:
+            await conn.execute("UPDATE wildlife.cameras SET name = %s WHERE id = %s", (body.name.strip(), camera_id))
+        if body.lon is not None:
+            await conn.execute(
+                "UPDATE wildlife.cameras SET geom = ST_SetSRID(ST_MakePoint(%s, %s), 4326) WHERE id = %s",
+                (body.lon, body.lat, camera_id),
+            )
+    return await own_camera(request, uid, camera_id)
+
+
+@app.delete("/cameras/{camera_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["cameras"])
+async def delete_camera(request: Request, camera_id: int, x_user_id: UserId = None):
+    """Remove a camera and all its photos."""
+    uid = user_id(x_user_id)
+    async with pool(request).connection() as conn:
+        cur = await conn.execute(
+            "DELETE FROM wildlife.cameras WHERE id = %s AND user_id = %s", (camera_id, uid)
+        )
+        if cur.rowcount == 0:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "No such camera")
+
+
+@app.get("/cameras/{camera_id}/photos", response_model=list[Photo], tags=["photos"])
+async def list_photos(request: Request, camera_id: int, x_user_id: UserId = None):
+    """A camera's photos, newest first, with the animals in each (no image data;
+    get that from /photos/{id}/image)."""
+    uid = user_id(x_user_id)
+    await own_camera(request, uid, camera_id)
+    async with pool(request).connection() as conn:
+        cur = await conn.execute(
+            """SELECT id, camera_id, uploaded_at, result FROM wildlife.photos
+               WHERE camera_id = %s ORDER BY uploaded_at DESC, id DESC""",
+            (camera_id,),
+        )
+        return [photo_from(r) for r in await cur.fetchall()]
+
+
+@app.post(
+    "/cameras/{camera_id}/photos",
+    response_model=PhotoUploaded,
+    status_code=status.HTTP_201_CREATED,
+    tags=["photos"],
+    openapi_extra=PHOTO_BODY,
+)
+async def upload_photo(request: Request, camera_id: int, x_user_id: UserId = None):
+    """Upload a photo to a camera: Rekognition identifies the animals, and the photo
+    and its results are saved with the camera. The body is the photo itself."""
+    uid = user_id(x_user_id)
+    image = await request.body()
+    content_type = recognize.check_photo(image)
+    await own_camera(request, uid, camera_id)
+    async with pool(request).connection() as conn:
+        cur = await conn.execute("SELECT count(*) AS n FROM wildlife.photos WHERE user_id = %s", (uid,))
+        if (await cur.fetchone())["n"] >= MAX_PHOTOS:
+            raise HTTPException(status.HTTP_409_CONFLICT, f"You can keep at most {MAX_PHOTOS} photos; delete some first")
+
+    found = await recognize.identify(request.app.state, image)
+    result = {"animals": [a.model_dump() for a in found.animals], "labels": [l.model_dump() for l in found.labels]}
+    async with pool(request).connection() as conn:
+        cur = await conn.execute(
+            """INSERT INTO wildlife.photos (camera_id, user_id, content_type, image, result)
+               VALUES (%s, %s, %s, %s, %s) RETURNING id, camera_id, uploaded_at, result""",
+            (camera_id, uid, content_type, image, Jsonb(result)),
+        )
+        row = await cur.fetchone()
+    return PhotoUploaded(**photo_from(row).model_dump(), photos_left_today=found.photos_left_today)
+
+
+@app.get("/photos/{photo_id}/image", tags=["photos"], response_class=Response,
+         responses={200: {"content": {"image/jpeg": {}, "image/png": {}}}})
+async def photo_image(request: Request, photo_id: int, x_user_id: UserId = None):
+    """The photo itself."""
+    uid = user_id(x_user_id)
+    async with pool(request).connection() as conn:
+        cur = await conn.execute(
+            "SELECT content_type, image FROM wildlife.photos WHERE id = %s AND user_id = %s", (photo_id, uid)
+        )
+        row = await cur.fetchone()
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such photo")
+    return Response(bytes(row["image"]), media_type=row["content_type"],
+                    headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.delete("/photos/{photo_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["photos"])
+async def delete_photo(request: Request, photo_id: int, x_user_id: UserId = None):
+    uid = user_id(x_user_id)
+    async with pool(request).connection() as conn:
+        cur = await conn.execute("DELETE FROM wildlife.photos WHERE id = %s AND user_id = %s", (photo_id, uid))
+        if cur.rowcount == 0:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "No such photo")

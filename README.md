@@ -2,12 +2,13 @@
 
 A Wisconsin land-ownership map for hunters: every parcel and owner in the state on one map, with
 DNR, county forest and federal public land highlighted, owner names on the parcels, search for
-owners, addresses and public land near you, and animal identification in trail-camera photos.
+owners, addresses and public land near you, and trail cameras: place your cameras on the map, upload
+their photos, and see which animals came by.
 
 It is a set of microservices. A PostGIS database holds the statewide parcel data (3.57M parcels),
 DNR managed lands and county boundaries. [Martin](https://maplibre.org/martin/) serves them as vector
-tiles. FastAPI services handle accounts, owner search, public land and trail-camera photos (a
-machine-learning service backed by Amazon Rekognition). A MapLibre web map uses all of
+tiles. FastAPI services handle accounts, owner search, public land and trail cameras (a
+machine-learning service that identifies animals in their photos with Amazon Rekognition). A MapLibre web map uses all of
 it through one API gateway that enforces JWT access control, rate-limits callers and records
 per-endpoint usage statistics. Everything runs in Docker, locally or on AWS
 ([docs/DEPLOY.md](docs/DEPLOY.md)).
@@ -17,7 +18,7 @@ per-endpoint usage statistics. Everything runs in Docker, locally or on AWS
  web map ──────► │ gateway :8080 ──► auth          accounts, JWTs (RS256)          │
  (Vite :5173)    │  JWT check   ──► parcel        owner/address search            │
                  │  usage stats ──► public-land   DNR properties, land nearby     │
-                 │              ──► wildlife      animals in trail-cam photos ────┼──► Amazon Rekognition
+                 │              ──► wildlife      trail cams, animals in photos ──┼──► Amazon Rekognition
                  │              ──► martin        vector tiles                    │
                  │                      └──────────► PostGIS ◄──────────┘          │
                  └─────────────────────────────────────────────────────────────────┘
@@ -102,7 +103,11 @@ interactive docs at `/docs` on its debug port ([docs/DEVELOPMENT.md](docs/DEVELO
 | `GET /api/public-land/properties/nearby?lon=&lat=&radius_km=&activity=` | signed in | Public land near a point, nearest first |
 | `GET /api/public-land/properties/{id}` | signed in | One property: acres by ownership type and activity |
 | `GET /api/public-land/land/at?lon=&lat=` | signed in | DNR land at a point and what the public may do there |
-| `POST /api/wildlife/identify` (body: JPEG/PNG photo) | signed in | Animals in a trail-camera photo, with confidence and boxes (Amazon Rekognition) |
+| `GET /api/wildlife/cameras`, `POST /api/wildlife/cameras` | signed in | Your trail cameras; place one (`name`, `lon`, `lat`) |
+| `PATCH /api/wildlife/cameras/{id}`, `DELETE …` | signed in | Rename or move a camera; remove it with its photos |
+| `POST /api/wildlife/cameras/{id}/photos` (body: JPEG/PNG) | signed in | Upload a photo: animals identified by Amazon Rekognition, saved with the camera |
+| `GET /api/wildlife/cameras/{id}/photos`, `GET /api/wildlife/photos/{id}/image` | signed in | A camera's photos and their animals; one photo's image |
+| `POST /api/wildlife/identify` (body: JPEG/PNG) | signed in | Animals in one photo, without saving it |
 | `GET /tiles/{source}/{z}/{x}/{y}` | signed in | Vector tiles (`parcels`, `dnr_public_land`, `counties`, …) |
 | `GET /admin/stats`, `DELETE /admin/stats` | admin | Usage statistics per endpoint; reset them |
 | `GET /auth/users`, `PATCH /auth/users/{id}` | admin | List accounts; change a role |
@@ -143,10 +148,18 @@ curl -s "$API/api/parcels/search?q=smith&county=vilas&limit=5" -H "Authorization
 ### Use case: "What walked past my trail camera?"
 
 ```bash
-curl -s -X POST "$API/api/wildlife/identify" -H "Authorization: Bearer $TOKEN" \
+# 1. Put the camera on the map where it hangs
+curl -s -X POST "$API/api/wildlife/cameras" -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"name": "Ridge stand", "lon": -89.61, "lat": 46.04}'
+#    -> {"id": 1, "name": "Ridge stand", "photo_count": 0, ...}
+
+# 2. Upload a photo from its SD card: Rekognition finds the animals, and it's saved with the camera
+curl -s -X POST "$API/api/wildlife/cameras/1/photos" -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: image/jpeg' --data-binary @IMG_0042.JPG
-#    -> {"animals": [{"name": "Deer", "confidence": 98.6, "count": 1, "boxes": [{"left": 0.21, ...}]}],
-#        "labels": [...], "photos_left_today": 299}
+#    -> {"id": 7, "animals": [{"name": "Deer", "confidence": 98.6, "count": 1, "boxes": [...]}], ...}
+
+# 3. Later: the camera's photos and what was in each
+curl -s "$API/api/wildlife/cameras/1/photos" -H "Authorization: Bearer $TOKEN"
 ```
 
 This needs AWS credentials where the service runs: on the AWS deployment, the instance's IAM role

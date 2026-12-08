@@ -1,10 +1,12 @@
 # Wildlife service
 
-The machine-learning service: which animals are in a trail-camera photo. It sends the photo to
+The machine-learning service: trail cameras on the map, and the animals in their photos. Users place
+cameras on the map and upload photos to them. Each photo goes to
 [Amazon Rekognition](https://aws.amazon.com/rekognition/), a pretrained image-recognition model run
-by AWS (`DetectLabels`). It then picks out the animals, with their confidence and where each one is
-in the photo. The web map shows them outlined on the photo ("Trail cam photo" in the side panel).
-Python 3.13, FastAPI, boto3.
+by AWS (`DetectLabels`). The service picks out the animals, with their confidence and where each one
+is in the photo, and saves the photo and results with the camera in PostGIS. In the web map, camera
+icons sit on the map; clicking one shows its photos with the animals outlined. Each user sees only
+their own cameras. Python 3.13, FastAPI, boto3, psycopg 3.
 
 ```bash
 docker compose up -d wildlife               # from the repo root; http://localhost:8004
@@ -18,14 +20,30 @@ Interactive API docs: <http://localhost:8004/docs>.
 
 | Method and path | What it does |
 |-----------------|--------------|
-| `GET /health` | `{"status":"ok"}` |
-| `POST /identify` | The request body is the photo itself (JPEG or PNG, at most 5 MB). Returns `animals` (most confident first: `name`, `confidence` in %, `count` outlined, and `boxes` as fractions of the photo's width and height), all `labels` Rekognition saw (scene and objects too), and `photos_left_today`. |
+| `GET /health` | `{"status":"ok"}`, or 503 if the database is unreachable. |
+| `GET /cameras` | Your cameras, oldest first: `id`, `name`, `lon`, `lat`, `photo_count`, `last_photo_at`, and `last_animal` (the most likely animal in the newest photo that had one). |
+| `POST /cameras` | Place a camera: `{"name": "Ridge stand", "lon": -89.61, "lat": 46.04}`. 201 with the camera; 409 past 50 cameras. |
+| `PATCH /cameras/{id}` | Rename (`name`) and/or move (`lon` and `lat` together). |
+| `DELETE /cameras/{id}` | Remove a camera and all its photos. |
+| `POST /cameras/{id}/photos` | Upload a photo to a camera. The body is the photo itself (JPEG or PNG, at most 5 MB). Rekognition identifies the animals, the photo and results are saved, and 201 returns the photo (below) plus `photos_left_today`. 409 past 300 saved photos. |
+| `GET /cameras/{id}/photos` | The camera's photos, newest first: `id`, `uploaded_at`, `animals`, `labels` (no image data). |
+| `GET /photos/{id}/image` | The photo itself. |
+| `DELETE /photos/{id}` | Delete a photo. |
+| `POST /identify` | The same identification for one photo, without saving anything. |
 
-Through the gateway it is `POST /api/wildlife/identify`, for signed-in users only.
+`animals` are most confident first: `name`, `confidence` in %, `count` outlined, and `boxes` as
+fractions of the photo's width and height. `labels` is everything Rekognition saw, scene and
+objects included.
+
+Through the gateway these are `/api/wildlife/...`, for signed-in users only. The gateway passes the
+user as `X-User-Id`, and every camera and photo belongs to that user: another user's camera or
+photo is a 404.
 
 ```bash
-curl -s -X POST http://localhost:8080/api/wildlife/identify -H "Authorization: Bearer $TOKEN" \
-  -H 'Content-Type: image/jpeg' --data-binary @IMG_0042.JPG
+API=http://localhost:8080/api/wildlife; AUTH="Authorization: Bearer $TOKEN"
+curl -s -X POST $API/cameras -H "$AUTH" -H 'Content-Type: application/json' \
+  -d '{"name": "Ridge stand", "lon": -89.61, "lat": 46.04}'                     # -> {"id": 1, ...}
+curl -s -X POST $API/cameras/1/photos -H "$AUTH" -H 'Content-Type: image/jpeg' --data-binary @IMG_0042.JPG
 ```
 
 ```json
@@ -49,9 +67,20 @@ curl -s -X POST http://localhost:8080/api/wildlife/identify -H "Authorization: B
 | 503 | No AWS credentials, or not allowed to call Rekognition |
 | 502 | Rekognition failed or couldn't be reached |
 
+## How animals are picked out
+
 An animal is a label in Rekognition's "Animals and Pets" category, or one whose parent label is
 Animal, Mammal, Bird and so on. Generic labels ("Animal", "Mammal") are left out when a specific one
-("Deer") is there.
+("Deer") is there. Rekognition often outlines an animal under a less likely label ("Antelope")
+while its best guess ("Deer") has no outline; the outline is then moved to the best guess.
+
+## Storage
+
+Cameras and photos are in the `wildlife` schema (`db/init/09_wildlife.sql`), which the service
+creates at startup, so a database made before it gets the tables too. It is not in `public`, so
+Martin never publishes camera locations as tiles. Photos are stored in the database (`bytea`); the
+web app scales them to at most 1600 px first (about 0.3 MB each). Limits per user: 50 cameras, 300
+photos.
 
 ## AWS credentials and cost
 
@@ -71,6 +100,8 @@ Each photo costs about $0.001. Three limits keep the bill small:
 
 | Variable | Default | |
 |----------|---------|---|
+| `DATABASE_URL` | required for cameras | built from `.env` in compose |
 | `AWS_REGION` | `us-east-1` | Rekognition region |
+| `MAX_CAMERAS_PER_USER`, `MAX_PHOTOS_PER_USER` | `50`, `300` | |
 | `PHOTO_DAILY_LIMIT` | `300` | Photos per UTC day |
 | `MIN_CONFIDENCE` | `60` | Labels below this confidence (%) are dropped |
