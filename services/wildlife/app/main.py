@@ -172,6 +172,7 @@ async def identify(request: Request) -> Identification:
         )
     except (NoCredentialsError, NoRegionError):
         quota.give_back()
+        request.app.state.rekognition = None  # look for credentials again next time (e.g. a role attached later)
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
             "Photo identification isn't set up on this server (no AWS credentials)",

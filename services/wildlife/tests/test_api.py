@@ -114,3 +114,11 @@ def test_aws_errors(client, error, status):
     assert client.post("/identify", content=JPEG).status_code == status
     # A failed call doesn't use up the day's photos.
     assert app.state.quota.used == 0
+
+
+def test_missing_credentials_are_looked_up_again(client, monkeypatch):
+    use(FakeRekognition(error=NoCredentialsError()))
+    assert client.post("/identify", content=JPEG).status_code == 503
+    assert app.state.rekognition is None  # the next photo builds a new client
+    monkeypatch.setattr("app.main.rekognition_client", lambda: FakeRekognition(DEER_PHOTO))
+    assert client.post("/identify", content=JPEG).status_code == 200
