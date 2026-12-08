@@ -69,15 +69,18 @@ filtered by activity (hunting, fishing, trapping) and distance. It uses `GET
 Streets, topo and USGS satellite basemaps sit under the same parcel and public-land layers, so
 property lines can be checked against tree lines, fields and water.
 
-### 8. Trail cam photo: the machine-learning service
+### 8. Trail cameras: the machine-learning service
 
-![A deer photo with the deer outlined and identified](images/10-trail-cam-photo.png)
+![A trail camera on the map with its photo, the deer outlined and identified](images/10-trail-cam-photo.png)
 
-"Trail cam photo" sends a photo to the wildlife service, which asks Amazon Rekognition, a pretrained
-image-recognition model, what is in it. The most likely animal is outlined on the photo with its
-confidence. Rekognition's other guesses for the same animal and the rest of the scene are listed
-below. The server calls Rekognition through an IAM role, so no AWS keys are stored on it. A daily
-limit and per-user rate limits keep the cost under $0.30 a day. (Test photo: USDA, public domain.)
+"Place a camera on the map" puts a camera icon where a trail camera hangs; drag it to move it. Click
+it to upload that camera's photos. Each photo goes to the wildlife service, which asks Amazon
+Rekognition, a pretrained image-recognition model, what is in it. The photo and the animals found
+are saved with the camera in PostGIS. The most likely animal is outlined on the photo with its
+confidence, with Rekognition's other guesses and the rest of the scene below it and older photos as
+thumbnails. The side panel lists your cameras with the last animal seen. Cameras are private to
+their owner. The server calls Rekognition through an IAM role, so no AWS keys are stored on it, and
+daily and per-user limits keep the cost under $0.30 a day. (Test photo: USDA, public domain.)
 
 ### 9. Usage statistics (admin)
 
@@ -96,7 +99,7 @@ requests and none failed.
 | Containerized, deployed on a cloud platform | Every component is a Docker container. On AWS, one EC2 instance runs the Compose stack behind Caddy with HTTPS. See [DEPLOY.md](DEPLOY.md). |
 | Access control | JWT sign-in. The gateway requires a valid token for all APIs and tiles, and the admin role for `/admin/*`. It also rate-limits per user, IP and account. |
 | Usage statistics via an admin endpoint | The gateway records every request per endpoint in Postgres, shared across replicas, and serves them at `GET /admin/stats` (admin only). |
-| Machine learning service (additional) | The wildlife service sends trail-camera photos to Amazon Rekognition, a cloud ML service, and returns the animals with their confidence and position. The server calls it through an IAM role, so no keys are stored, and daily and per-user limits cap the cost. |
+| Machine learning service (additional) | Trail cameras on the map: the wildlife service sends each uploaded photo to Amazon Rekognition, a cloud ML service, and saves the animals found, with their confidence and position, alongside the photo. The server calls it through an IAM role, so no keys are stored, and daily and per-user limits cap the cost. |
 | Storage (additional) | PostGIS in a container: 3.57M parcels, DNR land and counties, about 2.5 GB. |
 | Testing and monitoring (additional) | pytest suites for every service, run in containers against throwaway databases. Locust load tests. The usage statistics serve as monitoring. |
 | Novel design and usefulness (additional) | A free, Wisconsin-specific alternative to paid hunting-map apps, built from public data. |
@@ -176,10 +179,10 @@ with 2 vCPU and 2 GB RAM.
 
 ### Not done (future work)
 
-- **The full trail-camera pipeline:** today one photo at a time is identified by Amazon
-  Rekognition. The plan is bulk uploads to S3 and a Kafka topic of new photos, with an ML worker
-  that drops empty frames and tags species with MegaDetector and SpeciesNet, models trained for
-  camera-trap photos. Every photo would also be saved with its camera's location on the map.
+- **The full trail-camera pipeline:** today photos are uploaded to a camera and identified one at
+  a time by Amazon Rekognition, and stored in PostGIS. The plan is photos in S3 and a Kafka topic of
+  new photos, with an ML worker that drops empty frames and tags species with MegaDetector and
+  SpeciesNet, models trained for camera-trap photos, plus a per-camera timeline of what came by.
 - **Kubernetes:** the services are stateless and already run as several workers, so they could move
   to Kubernetes, but a single small VM was the cheapest way to meet the cloud requirement.
 - **Scaling further:** a tile cache, a shared store for rate-limit counters so several gateways enforce

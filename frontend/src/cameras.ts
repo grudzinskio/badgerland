@@ -59,7 +59,7 @@ function imageUrl(photoId: number): Promise<string> {
 
 export function setupCameras(map: Map, addButton: HTMLButtonElement, hint: HTMLElement, list: HTMLUListElement): void {
   const markers = new globalThis.Map<number, { camera: Camera; marker: Marker }>();
-  const popup = new Popup({ maxWidth: '320px', offset: 20, className: 'camera-popup-wrap' });
+  const popup = new Popup({ maxWidth: '320px', offset: 20, className: 'camera-popup-wrap', focusAfterOpen: false });
   let openCameraId: number | null = null;
   popup.on('close', () => {
     openCameraId = null;
