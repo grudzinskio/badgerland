@@ -42,3 +42,25 @@ Getting around:
 
 If the gateway isn't on `localhost:8080`, copy `frontend/.env.example` to `frontend/.env.local` and set
 `VITE_API_URL`.
+
+## Screenshots
+
+From the AWS deployment.
+
+![Sign-in screen](images/01-sign-in.png)
+
+![The whole state, with public land in green](images/02-statewide.png)
+
+![Owner names on parcels](images/03-owner-names.png)
+
+![A parcel's details](images/04-parcel-popup.png)
+
+![Search results for "northern highland"](images/05-search.png)
+
+![Public land open to hunting within 25 miles](images/06-public-land-nearby.png)
+
+![Parcel lines over the satellite basemap](images/07-satellite.png)
+
+![A trail camera and its photo, with the deer identified](images/10-trail-cam-photo.png)
+
+![Usage statistics (admin)](images/08-usage-stats.png)

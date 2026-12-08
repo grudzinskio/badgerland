@@ -17,8 +17,7 @@ CREATE TABLE IF NOT EXISTS public.parcels (
   county_name    text,             -- CONAME
   tax_roll_year  text,             -- TAXROLLYEAR
 
-  -- Placeholder public/private flag from simple owner-name rules.
-  -- An ML owner-name classifier replaces this later.
+  -- Public/private flag from simple owner-name rules.
   -- Tribal trust land ("USA IN TRUST ...") is excluded: it is federally held
   -- but not open to the public.
   likely_public  boolean GENERATED ALWAYS AS (

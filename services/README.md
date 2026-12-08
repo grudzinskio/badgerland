@@ -1,21 +1,14 @@
 # services/
 
-Custom backend services go here, one folder per service. The map draws its layers from Martin's
-vector tiles; services add search, lookups and (later) uploads and auth.
+The backend services, one folder per service. Each is a small FastAPI app with its own Dockerfile,
+tests and README. The web map reaches them only through the gateway.
 
-| Service | Status |
-|---------|--------|
-| [`gateway`](gateway/README.md) | Built: single entry point; JWT access control; per-endpoint usage stats at `/admin/stats`. |
-| [`auth`](auth/README.md) | Built: accounts, sign-in, RS256 JWTs, admin role. |
-| [`parcel`](parcel/README.md) | Built: owner/address/parcel ID search, point lookup, parcel details. |
-| [`public-land`](public-land/README.md) | Built (DNR land): property search and summaries, public land nearby by activity, access rules at a point. County forest and federal land still to come. |
-| others  | Planned (below). |
+| Service | What it does |
+|---------|--------------|
+| [`gateway`](gateway/README.md) | Single entry point: JWT access control, rate limits, per-endpoint usage stats at `/admin/stats`, routing. |
+| [`auth`](auth/README.md) | Accounts, sign-in, RS256 JWTs, admin role. |
+| [`parcel`](parcel/README.md) | Owner, address and parcel ID search; the parcel at a point; parcel details. |
+| [`public-land`](public-land/README.md) | DNR property search and summaries, public land nearby by activity, access rules at a point. |
+| [`wildlife`](wildlife/README.md) | Trail cameras and their photos; identifies the animals with Amazon Rekognition. |
 
-Planned services:
-
-| Service       | Purpose |
-|---------------|---------|
-| `camera`      | Trail-camera pins on parcels and bulk photo upload; publishes upload events to Kafka. |
-| `ml-worker`   | Kafka consumer: MegaDetector (empty-photo filter) + SpeciesNet tagging, and the owner-name classifier that replaces the rule-based `likely_public` flag. |
-
-Kubernetes manifests for these will live in `infra/k8s/`.
+Map tiles come from [Martin](https://maplibre.org/martin/), configured in `martin/`.

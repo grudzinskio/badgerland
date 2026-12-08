@@ -1,9 +1,3 @@
-# Personal, machine-local AI agent config (never commit)
-.claude/settings.local.json
-CLAUDE.local.md
-CLAUDE.md
-AGENTS.md
-
 # Secrets and credentials
 .env
 .env.*

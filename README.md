@@ -34,11 +34,23 @@ per-endpoint usage statistics. Everything runs in Docker, locally or on AWS
 | Tile server | `martin/` (config) | [Martin](https://maplibre.org/martin/) |
 | Web map | `frontend/` | [Using the map](docs/USING-THE-MAP.md) |
 
-**Report** (snapshots, performance, post mortem): [docs/REPORT.md](docs/REPORT.md)
-
-More: [using the map](docs/USING-THE-MAP.md) · [data and loading](docs/DATA.md) ·
+More: [using the map](docs/USING-THE-MAP.md) (with screenshots) · [data and loading](docs/DATA.md) ·
 [development](docs/DEVELOPMENT.md) · [AWS deployment](docs/DEPLOY.md) ·
-[load test](loadtest/README.md) · [requirements](docs/REQUIREMENTS.md)
+[load test and performance](loadtest/README.md)
+
+![Owner names on parcels, with the side panel](docs/images/03-owner-names.png)
+
+## Project requirements
+
+| Requirement | How |
+|-------------|-----|
+| Services with multiple endpoints, used over REST | Four FastAPI services and Martin behind one gateway; the web map uses only the REST API ([API](#api)) |
+| Containerized, on a cloud platform | Docker Compose on an AWS EC2 instance, behind Caddy with HTTPS ([docs/DEPLOY.md](docs/DEPLOY.md)) |
+| Access control | JWT sign-in; the gateway checks every request and requires the admin role for `/admin/*` |
+| Usage statistics on an admin endpoint | The gateway records every request per endpoint; `GET /admin/stats` |
+| Storage system | PostGIS in a container ([docs/DATA.md](docs/DATA.md)) |
+| Machine learning | The [wildlife service](services/wildlife/README.md) identifies animals in trail-camera photos with Amazon Rekognition |
+| Testing and monitoring | pytest in every service, a [Locust load test](loadtest/README.md), the usage statistics and health checks |
 
 ## Installation
 

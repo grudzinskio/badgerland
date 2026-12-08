@@ -1,6 +1,6 @@
 -- DNR Managed Land Parcels (Wisconsin DNR open data).
 -- Filled by scripts/load-dnr-land.sh; see README "DNR field mapping".
--- Codes are decoded per DNR's data dictionary ("DNR Managed Lands Parcels—With
+-- Codes are decoded per DNR's data dictionary ("DNR Managed Lands Parcels - With
 -- Property Names", updated 1/25/2022). The source excludes closed easements.
 SET client_min_messages = warning;
 

@@ -14,7 +14,7 @@ class ParcelSummary(BaseModel):
     site_address: str | None
     county_name: str | None
     gis_acres: float | None
-    likely_public: bool = Field(description="Rule-based public-owner flag (placeholder for the ML classifier)")
+    likely_public: bool = Field(description="Rule-based public-owner flag from the owner name")
     center: tuple[float, float] = Field(description="[lon, lat] of a point inside the parcel")
     bbox: tuple[float, float, float, float] = Field(description="[west, south, east, north]")
 

@@ -102,13 +102,12 @@ Source data quirks handled by the loader:
 Not loaded (available in the source if needed later): tax-parcel ID, mailing address, address parts,
 ZIP, school district, assessed/fair-market values, taxes, assessed/deeded acres, load date, source FIPS.
 
-### `likely_public` (placeholder)
+### `likely_public`
 
 A stored generated column. It is `true` when either owner name matches `STATE OF WISCONSIN`,
 `WISCONSIN STATE OF`, `WISCONSIN DNR`, `COUNTY`, `UNITED STATES`, `US GOVERNMENT`/`U S GOVERNMENT`,
 `USA`/`U S A`, `TOWN OF`, `CITY OF` or `VILLAGE OF`, **unless** the name contains `IN TRUST`,
 `INDIAN`, `TRIBE`, `TRIBAL` or `BAND OF`. Tribal trust land is federally held but not open to the public.
-A trained owner-name classifier (public / private / corporate / tribal) will replace this.
 
 Checked against the official exempt codes on Vilas County, the rules flag about 94% of federal (X1)
 and 98% of state (X2) parcels. Most of the misses are tribal trust land, which is correctly excluded.
@@ -117,7 +116,7 @@ and 98% of state (X2) parcels. Most of the misses are tribal trust land, which i
 
 Source: DNR Managed Land Parcels shapefile, in EPSG:3071. Shapefile field names are cut to 10 characters.
 Mapping is in [scripts/sql/dnr_from_staging.sql](../scripts/sql/dnr_from_staging.sql). Code meanings come from
-DNR's data dictionary ("DNR Managed Lands Parcels—With Property Names", updated 1/25/2022). The source
+DNR's data dictionary ("DNR Managed Lands Parcels - With Property Names", updated 1/25/2022). The source
 excludes closed easements.
 
 | Column           | Source field | Notes |
