@@ -69,7 +69,17 @@ filtered by activity (hunting, fishing, trapping) and distance. It uses `GET
 Streets, topo and USGS satellite basemaps sit under the same parcel and public-land layers, so
 property lines can be checked against tree lines, fields and water.
 
-### 8. Usage statistics (admin)
+### 8. Trail cam photo: the machine-learning service
+
+![A deer photo with the deer outlined and identified](images/10-trail-cam-photo.png)
+
+"Trail cam photo" sends a photo to the wildlife service, which asks Amazon Rekognition, a pretrained
+image-recognition model, what is in it. The most likely animal is outlined on the photo with its
+confidence. Rekognition's other guesses for the same animal and the rest of the scene are listed
+below. The server calls Rekognition through an IAM role, so no AWS keys are stored on it. A daily
+limit and per-user rate limits keep the cost under $0.30 a day. (Test photo: USDA, public domain.)
+
+### 9. Usage statistics (admin)
 
 ![Usage by endpoint dialog](images/08-usage-stats.png)
 
